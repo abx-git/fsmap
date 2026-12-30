@@ -11,6 +11,8 @@
   "maxNativeZoom": 19,
   "maxZoom": 25,
   "tileFormat": "png",
+  "basemap": "osm",
+  "localTiles": true,
   "layers": [
     {
       "id": "stellplaetze",

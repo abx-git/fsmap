@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import type { DatasetRecord, LoadedMap } from '../types'
+import { basemapDefinition } from '../lib/basemaps'
 import { createLocalTileLayer } from '../lib/local-tile-layer'
 import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
@@ -77,28 +78,41 @@ export function MapCanvas({
     if (!container) return
 
     const crs = loaded.config.crs === 'Simple' ? L.CRS.Simple : L.CRS.EPSG3857
+    const { basemap, localTiles } = loaded.config
+    const webBasemap = basemapDefinition(basemap)
+    const showAttribution = Boolean(webBasemap?.url)
+
     const map = L.map(container, {
       crs,
       minZoom: loaded.config.minZoom,
       maxZoom: loaded.config.maxZoom,
       zoomControl: false,
-      attributionControl: false,
+      attributionControl: showAttribution,
     })
     L.control.zoom({ position: 'bottomleft' }).addTo(map)
     map.setView(loaded.config.center, loaded.config.initialZoom)
 
-    const tiles = createLocalTileLayer({
-      fs,
-      mapDir: loaded.config.mapDir,
-      tileFormat: loaded.config.tileFormat,
-      minZoom: loaded.config.minZoom,
-      maxZoom: loaded.config.maxZoom,
-      maxNativeZoom: loaded.config.maxNativeZoom,
-      tileSize: 256,
-      errorTileUrl:
-        'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
-    })
-    tiles.addTo(map)
+    if (webBasemap?.url && webBasemap.crs.includes(loaded.config.crs)) {
+      L.tileLayer(webBasemap.url, {
+        attribution: webBasemap.attribution,
+        maxZoom: loaded.config.maxZoom,
+      }).addTo(map)
+    }
+
+    if (localTiles || basemap === 'localTiles') {
+      const tiles = createLocalTileLayer({
+        fs,
+        mapDir: loaded.config.mapDir,
+        tileFormat: loaded.config.tileFormat,
+        minZoom: loaded.config.minZoom,
+        maxZoom: loaded.config.maxZoom,
+        maxNativeZoom: loaded.config.maxNativeZoom,
+        tileSize: 256,
+        errorTileUrl:
+          'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+      })
+      tiles.addTo(map)
+    }
 
     mapRef.current = map
     const bundles = new Map<string, LayerBundle>()

@@ -2,7 +2,7 @@
 
 Serverlose, offline-fähige Lageplan-App für denselben lokalen Workspace wie [fsidx](https://github.com/abx-git/fsidx) und [r-base](https://github.com/abx-git/r-base).
 
-fsmap zeigt zoombare XYZ-Kacheln aus `_map/tiles/`, legt GeoJSON-Ebenen darüber und koppelt jedes Objekt mit `properties.locId` an den gleichnamigen r-base-Ordner (`meta.json`, Anhänge, optional r-base-Embed).
+fsmap nutzt eine wählbare **Basemap** (z. B. OpenStreetMap) und optional lokale XYZ-Kacheln aus `_map/tiles/` als Extra, legt GeoJSON-Ebenen darüber und koppelt jedes Objekt mit `properties.locId` an den gleichnamigen r-base-Ordner (`meta.json`, Anhänge, optional r-base-Embed).
 
 ## Was die App kann
 
@@ -33,7 +33,7 @@ Workspace-Stamm/
     layers/hydranten.geojson
 ```
 
-`map.config.json` folgt dem Schema in der Projektbeschreibung. `crs` darf `EPSG3857` oder `Simple` sein. Der Kartenordner heißt standardmäßig `_map` und lässt sich über `fsmap.config.json` oder `VITE_MAP_DIR` ändern.
+`map.config.json` folgt dem Schema in der Projektbeschreibung. `crs` darf `EPSG3857` oder `Simple` sein. **`basemap`** (z. B. `osm`, `cartoLight`, `none`) setzt den Hintergrund; **`localTiles`: true** schaltet zusätzlich `_map/tiles/` ein. Fehlen beide Felder, verhält sich fsmap wie bisher (nur lokale Kacheln). Der Kartenordner heißt standardmäßig `_map` und lässt sich über `fsmap.config.json` oder `VITE_MAP_DIR` ändern.
 
 Felder für `styleField` (z. B. `status`) liest fsmap aus `meta.json`, inklusive verschachteltem r-base-Block `data`.
 

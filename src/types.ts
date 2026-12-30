@@ -1,5 +1,8 @@
 export type CrsName = 'EPSG3857' | 'Simple'
 
+/** `localTiles` = nur lokale XYZ-Kacheln (Legacy-Default ohne Feld). */
+export type BasemapId = 'none' | 'osm' | 'cartoLight' | 'cartoDark' | 'localTiles'
+
 export type LayerKind = 'polygon' | 'point' | 'line'
 
 export type StyleRule = {
@@ -34,6 +37,10 @@ export type MapConfig = {
   maxZoom: number
   tileFormat: string
   mapDir: string
+  /** Hintergrundkarte; fehlt das Feld bei alten Dateien → nur `_map/tiles/`. */
+  basemap: BasemapId
+  /** Lokale XYZ-Kacheln aus `_map/tiles/` zusätzlich zur Basemap. */
+  localTiles: boolean
   layers: MapLayerConfig[]
 }
 

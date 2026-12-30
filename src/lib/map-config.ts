@@ -1,4 +1,12 @@
-import type { CrsName, LayerKind, MapConfig, MapLayerConfig, StyleRule } from '../types'
+import type {
+  BasemapId,
+  CrsName,
+  LayerKind,
+  MapConfig,
+  MapLayerConfig,
+  StyleRule,
+} from '../types'
+import { defaultBasemapForCrs, usesLegacyLocalTilesOnly } from './basemaps'
 
 const DEFAULT_MAP_DIR = '_map'
 
@@ -22,6 +30,20 @@ function parseCrs(value: unknown): CrsName {
   const raw = asString(value, 'EPSG3857').trim()
   if (raw.toLowerCase() === 'simple') return 'Simple'
   return 'EPSG3857'
+}
+
+function parseBasemapId(value: unknown): BasemapId | null {
+  const raw = asString(value).trim()
+  if (
+    raw === 'none' ||
+    raw === 'osm' ||
+    raw === 'cartoLight' ||
+    raw === 'cartoDark' ||
+    raw === 'localTiles'
+  ) {
+    return raw
+  }
+  return null
 }
 
 function parseLayerKind(value: unknown): LayerKind {
@@ -103,11 +125,23 @@ export function parseMapConfig(raw: unknown, mapDir = defaultMapDir()): MapConfi
 
   const maxNativeZoom = asNumber(raw.maxNativeZoom, 22)
   const maxZoom = Math.max(asNumber(raw.maxZoom, 25), maxNativeZoom)
+  const crs = parseCrs(raw.crs)
+
+  let basemap: BasemapId
+  let localTiles: boolean
+  if (usesLegacyLocalTilesOnly(raw)) {
+    basemap = 'localTiles'
+    localTiles = true
+  } else {
+    basemap = parseBasemapId(raw.basemap) ?? defaultBasemapForCrs(crs)
+    localTiles = asBoolean(raw.localTiles, false)
+    if (basemap === 'localTiles') localTiles = true
+  }
 
   return {
     version,
     title: asString(raw.title, 'Lageplan'),
-    crs: parseCrs(raw.crs),
+    crs,
     center,
     initialZoom: asNumber(raw.initialZoom, 18),
     minZoom: asNumber(raw.minZoom, 16),
@@ -115,6 +149,8 @@ export function parseMapConfig(raw: unknown, mapDir = defaultMapDir()): MapConfi
     maxZoom,
     tileFormat: asString(raw.tileFormat, 'png').replace(/^\./, '') || 'png',
     mapDir: asString(raw.mapDir, mapDir) || mapDir,
+    basemap,
+    localTiles,
     layers,
   }
 }
