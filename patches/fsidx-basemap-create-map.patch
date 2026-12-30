@@ -1,0 +1,264 @@
+From dc9a06cef146d69a6bdf6b6b86711d951969a624 Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Wed, 30 Dec 2026 08:48:52 +0000
+Subject: [PATCH] =?UTF-8?q?fsmap=20anlegen:=20Basemap=20w=C3=A4hlen,=20lok?=
+ =?UTF-8?q?ale=20Kacheln=20optional?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Creation flow prompts for basemap (EPSG3857) and optional _map/tiles/ extra;
+map.config.json writes basemap and localTiles flags for fsmap.
+---
+ README.md                                    |  2 +-
+ src/App.tsx                                  | 24 +++++++++++++++++--
+ src/components/ScopeCreateActions.tsx        |  2 +-
+ src/lib/fsmap/create-fsmap-workspace.test.ts | 24 ++++++++++++++++++-
+ src/lib/fsmap/create-fsmap-workspace.ts      | 19 +++++++++++----
+ src/lib/fsmap/fsmap-basemap-options.test.ts  | 11 +++++++++
+ src/lib/fsmap/fsmap-basemap-options.ts       | 25 ++++++++++++++++++++
+ 7 files changed, 98 insertions(+), 9 deletions(-)
+ create mode 100644 src/lib/fsmap/fsmap-basemap-options.test.ts
+ create mode 100644 src/lib/fsmap/fsmap-basemap-options.ts
+
+diff --git a/README.md b/README.md
+index 6c1f0573..fef7ce2f 100644
+--- a/README.md
++++ b/README.md
+@@ -87,7 +87,7 @@ projekt/phase/
+ 
+ - **[fsmap](https://github.com/abx-git/fsmap)** — serverloser Lageplan mit lokalen XYZ-Kacheln, GeoJSON und r-base-Kopplung per `locId`.
+ - **Erkennung:** Liegt `_map/map.config.json` oder `fsmap.config.json` im indexierten Baum, gilt der übergeordnete Ordner als **Karten-Workspace**. Im Scope **genau auf diesen Stamm** ersetzt fsidx die Dateiliste durch die **eingebettete fsmap-Oberfläche** (Iframe, Workspace-`FileSystemDirectoryHandle` per Host-Protokoll v1, Nachrichten `fsmap/host-*`). Hat derselbe Stamm auch R-Base, hat **fsmap Vorrang** vor der R-Base-Einbettung.
+-- **Anlegen:** Toolbar „Anlegen“ → **Lageplan** (Karten-Symbol) im gewünschten Scope — legt `_map/map.config.json`, leere Ebene `layers/objekte.geojson`, Ordner `tiles/` und (bei Simple) eine Pixel-Karte ohne Kacheln an; bei **EPSG3857** kannst du danach XYZ-Kacheln unter `_map/tiles/{z}/{x}/{y}.png` ablegen.
++- **Anlegen:** Toolbar „Anlegen“ → **Lageplan** — wählt **Basemap** (OpenStreetMap, Carto, …) bzw. bei **Simple** nur einen leeren Hintergrund; **lokale XYZ-Kacheln** optional als Extra unter `_map/tiles/` (sonst nur `map.config.json` + leere `layers/objekte.geojson`).
+ - Klicks auf Kartenobjekte können per `fsmap/open-loc` den Scope auf den Datensatz-Ordner setzen; Änderungen in fsmap/r-base lösen wie bei R-Base eine verzögerte Scope-Aktualisierung aus.
+ - Env: `VITE_FSMAP_EMBED_ORIGIN` (Default `https://abx-git.github.io/fsmap`) — Basis-URL für `embed.html`.
+ 
+diff --git a/src/App.tsx b/src/App.tsx
+index 244121d9..87a2ccc3 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -149,6 +149,11 @@ import {
+   toggleFsmapEmbedDisabled,
+ } from './lib/fsmap/fsmap-embed-prefs'
+ import { createFsmapWorkspaceAtScope } from './lib/fsmap/create-fsmap-workspace'
++import {
++  basemapPromptText,
++  parseBasemapPromptInput,
++  type FsmapBasemapChoice,
++} from './lib/fsmap/fsmap-basemap-options'
+ import { mapConfigPathForScope, scopeFsmapRoot } from './lib/fsmap/fsmap-paths'
+ import {
+   isRBaseEmbedDisabledForRoot,
+@@ -1719,12 +1724,25 @@ function App() {
+       const title = window.prompt('Titel des Lageplans:', norm ? norm.split('/').pop() : 'Lageplan')
+       if (title === null || !title.trim()) return
+       const useSimple = window.confirm(
+-        'Einstieg mit „Simple“-Koordinaten (Pixel-Karte, ohne Georeferenz und ohne XYZ-Kacheln)?\n\nOK = Simple\nAbbrechen = EPSG3857 (für echte Kacheln / GPS)',
++        '„Simple“-Koordinaten (Pixel-Karte ohne GPS)?\n\nOK = Simple (ohne Web-Basemap)\nAbbrechen = EPSG3857 (Geokoordinaten + Basemap)',
+       )
+       const crs = useSimple ? 'Simple' : 'EPSG3857'
++      let basemap: FsmapBasemapChoice = 'osm'
++      if (crs === 'EPSG3857') {
++        const basemapRaw = window.prompt(basemapPromptText(), '1')
++        const picked = parseBasemapPromptInput(basemapRaw)
++        if (picked === null) return
++        basemap = picked
++      }
++      const localTiles = window.confirm(
++        'Lokale XYZ-Kacheln als Extra unter _map/tiles/ vorbereiten?\n\nOK = tiles/-Ordner anlegen (offline-Detailkarte)\nAbbrechen = nur Basemap / leerer Hintergrund',
++      )
++      const basemapLine =
++        crs === 'Simple' ? 'Hintergrund: ohne Basemap (Simple)' : `Basemap: ${basemap}`
++      const tilesLine = localTiles ? '• _map/tiles/ (Extra-Kacheln)\n' : ''
+       if (
+         !window.confirm(
+-          `Lageplan in „${norm || 'Workspace-Stamm'}“ anlegen?\n\nEs werden angelegt:\n• _map/map.config.json\n• _map/layers/objekte.geojson (leer)\n• _map/tiles/ (Ordner für Kacheln)\n\nIm Scope auf diesen Ordner öffnet sich die fsmap-Karte.`,
++          `Lageplan in „${norm || 'Workspace-Stamm'}“ anlegen?\n\n${basemapLine}\n\nEs werden angelegt:\n• _map/map.config.json\n• _map/layers/objekte.geojson (leer)\n${tilesLine}\nIm Scope auf diesen Ordner öffnet sich die fsmap-Karte.`,
+         )
+       ) {
+         return
+@@ -1733,6 +1751,8 @@ function App() {
+         const { rows, fsmapRoot } = await createFsmapWorkspaceAtScope(fileSources, norm, {
+           title: title.trim(),
+           crs,
++          basemap,
++          localTiles,
+         })
+         for (const row of rows) registerSidecarFile(row)
+         navigateToPath(fsmapRoot, null)
+diff --git a/src/components/ScopeCreateActions.tsx b/src/components/ScopeCreateActions.tsx
+index 9e693653..a6b94d82 100644
+--- a/src/components/ScopeCreateActions.tsx
++++ b/src/components/ScopeCreateActions.tsx
+@@ -141,7 +141,7 @@ export function ScopeCreateActions({
+           disabled={!canWrite}
+           onClick={onNewFsmap}
+           className={iconBtn}
+-          title="Neuen fsmap-Lageplan in diesem Scope anlegen (_map/map.config.json, Ebenen, Kacheln-Ordner)"
++          title="Neuen fsmap-Lageplan anlegen (Basemap wählen, optional lokale Kacheln unter _map/tiles/)"
+           aria-label="Lageplan (fsmap) anlegen"
+         >
+           <Map className="h-4 w-4 text-emerald-800" />
+diff --git a/src/lib/fsmap/create-fsmap-workspace.test.ts b/src/lib/fsmap/create-fsmap-workspace.test.ts
+index a9778c6b..18aaffdc 100644
+--- a/src/lib/fsmap/create-fsmap-workspace.test.ts
++++ b/src/lib/fsmap/create-fsmap-workspace.test.ts
+@@ -12,11 +12,33 @@ describe('create-fsmap-workspace', () => {
+   })
+ 
+   it('defaultMapConfigJsonText Simple', () => {
+-    const json = JSON.parse(defaultMapConfigJsonText({ title: 'Test', crs: 'Simple' }))
++    const json = JSON.parse(
++      defaultMapConfigJsonText({
++        title: 'Test',
++        crs: 'Simple',
++        basemap: 'osm',
++        localTiles: false,
++      }),
++    )
+     expect(json.crs).toBe('Simple')
++    expect(json.basemap).toBe('none')
++    expect(json.localTiles).toBe(false)
+     expect(json.layers[0].file).toBe('layers/objekte.geojson')
+   })
+ 
++  it('defaultMapConfigJsonText EPSG3857 mit Basemap', () => {
++    const json = JSON.parse(
++      defaultMapConfigJsonText({
++        title: 'Test',
++        crs: 'EPSG3857',
++        basemap: 'cartoLight',
++        localTiles: true,
++      }),
++    )
++    expect(json.basemap).toBe('cartoLight')
++    expect(json.localTiles).toBe(true)
++  })
++
+   it('empty GeoJSON', () => {
+     const fc = JSON.parse(defaultEmptyFeatureCollectionText())
+     expect(fc.type).toBe('FeatureCollection')
+diff --git a/src/lib/fsmap/create-fsmap-workspace.ts b/src/lib/fsmap/create-fsmap-workspace.ts
+index 94716868..237e06f2 100644
+--- a/src/lib/fsmap/create-fsmap-workspace.ts
++++ b/src/lib/fsmap/create-fsmap-workspace.ts
+@@ -7,6 +7,7 @@ import {
+   fsmapRootFromMapConfigPath,
+   mapConfigPathForScope,
+ } from './fsmap-paths'
++import type { FsmapBasemapChoice } from './fsmap-basemap-options'
+ 
+ export type FsmapCrsChoice = 'Simple' | 'EPSG3857'
+ 
+@@ -17,6 +18,8 @@ export function defaultEmptyFeatureCollectionText(): string {
+ export function defaultMapConfigJsonText(options: {
+   title: string
+   crs: FsmapCrsChoice
++  basemap: FsmapBasemapChoice
++  localTiles: boolean
+ }): string {
+   const title = options.title.trim() || 'Neuer Lageplan'
+   const simple = options.crs === 'Simple'
+@@ -24,9 +27,11 @@ export function defaultMapConfigJsonText(options: {
+     version: 1,
+     title,
+     crs: options.crs,
++    basemap: simple ? 'none' : options.basemap,
++    localTiles: options.localTiles,
+     center: simple ? [0, 0] : [53.6, 10.0],
+     initialZoom: simple ? 0 : 17,
+-    minZoom: simple ? -2 : 16,
++    minZoom: simple ? -2 : 2,
+     maxNativeZoom: simple ? 4 : 19,
+     maxZoom: simple ? 8 : 25,
+     tileFormat: 'png',
+@@ -43,13 +48,15 @@ export function defaultMapConfigJsonText(options: {
+   return `${JSON.stringify(doc, null, 2)}\n`
+ }
+ 
+-/** Legt `_map/`, `layers/`, `tiles/`, `map.config.json` und eine leere GeoJSON-Ebene an. */
++/** Legt `_map/`, `layers/`, optional `tiles/`, `map.config.json` und eine leere GeoJSON-Ebene an. */
+ export async function createFsmapWorkspaceAtScope(
+   store: FileSourceStore,
+   scopePath: string,
+   options: {
+     title: string
+     crs: FsmapCrsChoice
++    basemap: FsmapBasemapChoice
++    localTiles: boolean
+     mapDir?: string
+   },
+ ): Promise<{ rows: RawFileRow[]; fsmapRoot: string; mapConfigPath: string }> {
+@@ -65,12 +72,16 @@ export async function createFsmapWorkspaceAtScope(
+   rows.push(mapDirRow)
+   const { row: layersDirRow } = await createDirectoryInScope(store, mapBase, 'layers')
+   rows.push(layersDirRow)
+-  const { row: tilesDirRow } = await createDirectoryInScope(store, mapBase, 'tiles')
+-  rows.push(tilesDirRow)
++  if (options.localTiles) {
++    const { row: tilesDirRow } = await createDirectoryInScope(store, mapBase, 'tiles')
++    rows.push(tilesDirRow)
++  }
+ 
+   const configText = defaultMapConfigJsonText({
+     title: options.title,
+     crs: options.crs,
++    basemap: options.basemap,
++    localTiles: options.localTiles,
+   })
+   await writeTextToStore(store, mapConfigPath, configText)
+   rows.push({
+diff --git a/src/lib/fsmap/fsmap-basemap-options.test.ts b/src/lib/fsmap/fsmap-basemap-options.test.ts
+new file mode 100644
+index 00000000..38331bf1
+--- /dev/null
++++ b/src/lib/fsmap/fsmap-basemap-options.test.ts
+@@ -0,0 +1,11 @@
++import { describe, expect, it } from 'vitest'
++import { parseBasemapPromptInput } from './fsmap-basemap-options'
++
++describe('fsmap-basemap-options', () => {
++  it('parses prompt keys and ids', () => {
++    expect(parseBasemapPromptInput('1')).toBe('osm')
++    expect(parseBasemapPromptInput('cartoLight')).toBe('cartoLight')
++    expect(parseBasemapPromptInput('')).toBe(null)
++    expect(parseBasemapPromptInput(null)).toBe(null)
++  })
++})
+\ No newline at end of file
+diff --git a/src/lib/fsmap/fsmap-basemap-options.ts b/src/lib/fsmap/fsmap-basemap-options.ts
+new file mode 100644
+index 00000000..9a032a0b
+--- /dev/null
++++ b/src/lib/fsmap/fsmap-basemap-options.ts
+@@ -0,0 +1,25 @@
++/** Werte müssen zu fsmap `map.config.json` → `basemap` passen. */
++export type FsmapBasemapChoice = 'none' | 'osm' | 'cartoLight' | 'cartoDark'
++
++export const FSMAP_BASEMAP_PROMPT_LINES: { key: string; id: FsmapBasemapChoice; label: string }[] =
++  [
++    { key: '1', id: 'osm', label: 'OpenStreetMap' },
++    { key: '2', id: 'cartoLight', label: 'Carto Positron (hell)' },
++    { key: '3', id: 'cartoDark', label: 'Carto Dark Matter' },
++    { key: '4', id: 'none', label: 'Ohne Hintergrund' },
++  ]
++
++export function parseBasemapPromptInput(raw: string | null): FsmapBasemapChoice | null {
++  if (raw === null) return null
++  const t = raw.trim().toLowerCase()
++  if (!t) return null
++  const byKey = FSMAP_BASEMAP_PROMPT_LINES.find((o) => o.key === t)
++  if (byKey) return byKey.id
++  const byId = FSMAP_BASEMAP_PROMPT_LINES.find((o) => o.id.toLowerCase() === t)
++  return byId?.id ?? null
++}
++
++export function basemapPromptText(): string {
++  const lines = FSMAP_BASEMAP_PROMPT_LINES.map((o) => `${o.key} = ${o.label}`)
++  return `Hintergrundkarte (Basemap):\n${lines.join('\n')}\n\nNummer eingeben (Standard: 1 = OpenStreetMap):`
++}
+\ No newline at end of file
+-- 
+2.43.0
+
