@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FolderOpen, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { DetailPanel } from './components/DetailPanel'
+import { BasemapControl } from './components/BasemapControl'
 import { LayerControl } from './components/LayerControl'
 import { MapCanvas } from './components/MapCanvas'
 import { SearchBox } from './components/SearchBox'
@@ -8,12 +9,14 @@ import { Welcome } from './components/Welcome'
 import {
   attachHostListener,
   notifyHostOpenLoc,
+  notifyHostMutated,
   notifyHostReady,
   parseEmbedBoot,
 } from './lib/host-embed'
+import { patchMapConfigBasemap } from './lib/save-map-config'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
 import { collectHits, filterHits } from './lib/search'
-import type { DatasetRecord, FeatureHit, LoadedMap } from './types'
+import type { BasemapId, DatasetRecord, FeatureHit, LoadedMap } from './types'
 import type { WorkspaceFs } from './lib/workspace-fs'
 import {
   loadRootHandle,
@@ -41,6 +44,10 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState('Kein Workspace verbunden')
   const [waitingHost, setWaitingHost] = useState(embedMode)
+  const [basemap, setBasemap] = useState<BasemapId>('osm')
+  const [localTiles, setLocalTiles] = useState(false)
+  const [savingBasemap, setSavingBasemap] = useState(false)
+  const [configPath, setConfigPath] = useState<string | null>(null)
 
   const hits = useMemo(
     () => (loaded ? collectHits(loaded.layers, records) : []),
@@ -55,6 +62,9 @@ export default function App() {
     const vis: Record<string, boolean> = {}
     for (const layer of next.layers) vis[layer.config.id] = layer.config.visible
     setVisibleLayers(vis)
+    setBasemap(next.config.basemap)
+    setLocalTiles(next.config.localTiles)
+    setConfigPath(next.configPath)
     setStatus(`${nextFs.name} · ${next.layers.length} Ebenen · ${next.records.size} Datensätze`)
     setError(next.warnings[0] ?? null)
     if (locId) {
@@ -161,6 +171,31 @@ export default function App() {
     selectLoc(hit.locId)
   }
 
+  const canPersistBasemap = Boolean(
+    fs && fs.kind === 'handle' && fs.writeText && configPath && loaded,
+  )
+
+  const handleBasemapChange = (next: { basemap: BasemapId; localTiles: boolean }) => {
+    setBasemap(next.basemap)
+    setLocalTiles(next.localTiles)
+    if (!canPersistBasemap || !fs || !loaded || !configPath) return
+    void (async () => {
+      setSavingBasemap(true)
+      try {
+        await patchMapConfigBasemap(fs, configPath, loaded.config, next)
+        setLoaded({
+          ...loaded,
+          config: { ...loaded.config, basemap: next.basemap, localTiles: next.localTiles },
+        })
+        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'basemap')
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setSavingBasemap(false)
+      }
+    })()
+  }
+
   if (!loaded || !fs) {
     if (embedMode) {
       return (
@@ -222,6 +257,8 @@ export default function App() {
           <MapCanvas
             fs={fs}
             loaded={loaded}
+            basemap={basemap}
+            localTiles={localTiles}
             visibleLayers={visibleLayers}
             records={records}
             selectedLocId={selectedLocId}
@@ -229,8 +266,18 @@ export default function App() {
             panelOpen={panelOpen && Boolean(selectedLocId)}
             onSelectLoc={selectLoc}
           />
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-col gap-2 p-3 md:flex-row md:items-start md:justify-between">
-            <SearchBox query={query} hits={filtered} onQuery={setQuery} onPick={pickHit} />
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-col gap-2 p-3 md:flex-row md:items-start md:justify-end md:flex-wrap">
+            <div className="flex w-full flex-col gap-2 md:mr-auto md:max-w-md md:flex-1">
+              <SearchBox query={query} hits={filtered} onQuery={setQuery} onPick={pickHit} />
+            </div>
+            <BasemapControl
+              crs={loaded.config.crs}
+              basemap={basemap}
+              localTiles={localTiles}
+              canPersist={canPersistBasemap}
+              saving={savingBasemap}
+              onChange={handleBasemapChange}
+            />
             <LayerControl
               layers={loaded.layers.map((layer) => layer.config)}
               visible={visibleLayers}

@@ -98,7 +98,7 @@ export async function loadMapWorkspace(fs: WorkspaceFs): Promise<LoadedMap> {
     if (record) records.set(locId, record)
   }
 
-  return { config, layers, records, warnings }
+  return { config, configPath, layers, records, warnings }
 }
 
 export async function reloadRecord(

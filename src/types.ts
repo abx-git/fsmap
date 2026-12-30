@@ -69,6 +69,8 @@ export type LoadedLayer = {
 
 export type LoadedMap = {
   config: MapConfig
+  /** Workspace-relativer Pfad zu `map.config.json`. */
+  configPath: string
   layers: LoadedLayer[]
   records: Map<string, DatasetRecord>
   warnings: string[]

@@ -10,6 +10,13 @@ export type BasemapDefinition = {
 
 export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
   {
+    id: 'localTiles',
+    label: 'Nur lokale Kacheln',
+    url: '',
+    attribution: '',
+    crs: ['EPSG3857', 'Simple'],
+  },
+  {
     id: 'none',
     label: 'Ohne Hintergrund',
     url: '',

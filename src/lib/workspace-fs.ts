@@ -11,4 +11,5 @@ export type WorkspaceFs = {
   readBlob(relPath: string): Promise<Blob | null>
   listNames(relPath: string): Promise<DirEntry[]>
   existsDir(relPath: string): Promise<boolean>
+  writeText?(relPath: string, contents: string): Promise<void>
 }

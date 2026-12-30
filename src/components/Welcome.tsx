@@ -23,7 +23,8 @@ export function Welcome({ canPick, busy, error, onPick, onSample }: WelcomeProps
         </div>
         <p className="text-sm leading-6 text-zinc-700">
           Öffnen Sie denselben Stammordner wie fsidx und r-base. fsmap liest{' '}
-          <span className="font-mono text-xs">_map/map.config.json</span>, die XYZ-Kacheln und die
+          <span className="font-mono text-xs">_map/map.config.json</span>, optional Basemap und
+          lokale Kacheln sowie die
           GeoJSON-Ebenen und verknüpft jedes Objekt über <span className="font-mono text-xs">locId</span>{' '}
           mit dem r-base-Datensatz.
         </p>

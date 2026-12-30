@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
-import type { DatasetRecord, LoadedMap } from '../types'
+import type { BasemapId, DatasetRecord, LoadedMap } from '../types'
 import { basemapDefinition } from '../lib/basemaps'
 import { createLocalTileLayer } from '../lib/local-tile-layer'
 import { tooltipHtml } from '../lib/meta'
@@ -10,6 +10,8 @@ import type { WorkspaceFs } from '../lib/workspace-fs'
 type MapCanvasProps = {
   fs: WorkspaceFs
   loaded: LoadedMap
+  basemap: BasemapId
+  localTiles: boolean
   visibleLayers: Record<string, boolean>
   records: Map<string, DatasetRecord>
   selectedLocId: string | null
@@ -56,6 +58,8 @@ function addLocLabel(group: L.LayerGroup, layer: L.Layer, locId: string): void {
 export function MapCanvas({
   fs,
   loaded,
+  basemap,
+  localTiles,
   visibleLayers,
   records,
   selectedLocId,
@@ -78,7 +82,6 @@ export function MapCanvas({
     if (!container) return
 
     const crs = loaded.config.crs === 'Simple' ? L.CRS.Simple : L.CRS.EPSG3857
-    const { basemap, localTiles } = loaded.config
     const webBasemap = basemapDefinition(basemap)
     const showAttribution = Boolean(webBasemap?.url)
 
@@ -132,7 +135,7 @@ export function MapCanvas({
       bundlesRef.current = new Map()
       setMapReady(false)
     }
-  }, [fs, loaded])
+  }, [fs, loaded.config.crs, loaded.config.center, loaded.config.initialZoom, loaded.config.minZoom, loaded.config.maxZoom, loaded.config.mapDir, loaded.config.tileFormat, loaded.config.maxNativeZoom, basemap, localTiles])
 
   useEffect(() => {
     const map = mapRef.current

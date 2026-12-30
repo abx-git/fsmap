@@ -11,7 +11,7 @@ export function supportsDirectoryPicker(): boolean {
 export async function pickWorkspaceDirectory(): Promise<FileSystemDirectoryHandle | null> {
   if (!supportsDirectoryPicker() || !window.showDirectoryPicker) return null
   try {
-    return await window.showDirectoryPicker({ mode: 'read', id: 'fsmap-root' })
+    return await window.showDirectoryPicker({ mode: 'readwrite', id: 'fsmap-root' })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return null
     throw err
@@ -51,6 +51,24 @@ export async function loadRootHandle(): Promise<FileSystemDirectoryHandle | null
   })
   db.close()
   return handle
+}
+
+export async function queryWriteAccess(handle: FileSystemDirectoryHandle): Promise<boolean> {
+  const withPerm = handle as FileSystemDirectoryHandle & {
+    queryPermission?: (desc: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>
+    requestPermission?: (desc: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>
+  }
+  if (!withPerm.queryPermission) return true
+  try {
+    const state = await withPerm.queryPermission({ mode: 'readwrite' })
+    if (state === 'granted') return true
+    if (withPerm.requestPermission) {
+      return (await withPerm.requestPermission({ mode: 'readwrite' })) === 'granted'
+    }
+  } catch {
+    return false
+  }
+  return false
 }
 
 export async function queryReadAccess(handle: FileSystemDirectoryHandle): Promise<boolean> {
@@ -127,6 +145,16 @@ export function workspaceFromHandle(handle: FileSystemDirectoryHandle): Workspac
       } catch {
         return false
       }
+    },
+    async writeText(relPath, contents) {
+      const parts = splitPath(relPath)
+      const name = parts.pop()
+      if (!name) throw new Error('Ungültiger Pfad.')
+      const dir = await directoryAt(handle, parts)
+      const file = await dir.getFileHandle(name, { create: true })
+      const writable = await file.createWritable()
+      await writable.write(contents)
+      await writable.close()
     },
   }
 }
