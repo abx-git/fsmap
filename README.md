@@ -61,13 +61,30 @@ npm run pwa:icons
 
 ## GitHub Pages
 
+Ziel-Repository: [abx-git/fsmap](https://github.com/abx-git/fsmap). Live-URL nach dem ersten erfolgreichen Workflow-Lauf:
+
+**https://abx-git.github.io/fsmap/**
+
+Lokal bauen (gleicher Pfad wie CI):
+
 ```bash
 BASE_PATH=/fsmap/ npm run build
 ```
 
-Push auf `main` startet [`.github/workflows/pages.yml`](.github/workflows/pages.yml). In den Repository-Einstellungen Pages auf **GitHub Actions** stellen.
+### Erstes Deployment
 
-Live-Pfad (nach Freischaltung): `https://<user>.github.io/fsmap/`
+1. `main` nach GitHub pushen (z. B. aus einem bestehenden Clone):
+
+   ```bash
+   git remote add github https://github.com/abx-git/fsmap.git   # einmalig
+   git push -u github main
+   ```
+
+   Alternativ: Code aus dem Cursor-Origin-Spiegel `kalibuhr/fsmap` klonen und wie oben auf `github` pushen.
+
+2. Im GitHub-Repo unter **Settings → Pages** die Quelle **GitHub Actions** wählen.
+
+3. Der Push auf `main` startet [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (Build mit `BASE_PATH=/fsmap/`, Tests, Upload, Deploy).
 
 Embed für fsidx: `embed.html?embed=1&parentOrigin=…` oder dieselbe Query an `index.html`.
 
