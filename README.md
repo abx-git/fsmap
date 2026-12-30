@@ -1,0 +1,109 @@
+# fsmap
+
+Serverlose, offline-fähige Lageplan-App für denselben lokalen Workspace wie [fsidx](https://github.com/abx-git/fsidx) und [r-base](https://github.com/abx-git/r-base).
+
+fsmap zeigt zoombare XYZ-Kacheln aus `_map/tiles/`, legt GeoJSON-Ebenen darüber und koppelt jedes Objekt mit `properties.locId` an den gleichnamigen r-base-Ordner (`meta.json`, Anhänge, optional r-base-Embed).
+
+## Was die App kann
+
+- Lokalen Workspace über die File System Access API öffnen (Chrome / Edge)
+- Kacheln direkt vom `FileSystemDirectoryHandle` lesen (`LocalTileLayer`)
+- Zoom über die native Kachelstufe hinaus (`maxNativeZoom` / `maxZoom` bis 25)
+- CRS `EPSG3857` oder `Simple` (Pixelkoordinaten ohne GPS)
+- Ebenen ein- und ausblenden, Suche nach `locId` oder Kennzeichen
+- Seitenpanel mit `meta.json` und, bei lokalem Handle, r-base `embed.html`
+- Einbettung in fsidx über Host-Protokoll v1 (`embed=1&parentOrigin=…`)
+- Beispiel-Lageplan ohne Ordnerzugriff (mitgelieferter Demo-Workspace)
+
+## Workspace
+
+```
+Workspace-Stamm/
+  r-base.project.json
+  fsmap.config.json          # optional: { "mapDir": "_map" }
+  SPL-A04/
+    meta.json
+    mietvertrag.pdf
+  FWS-012/
+    meta.json
+  _map/
+    map.config.json
+    tiles/{z}/{x}/{y}.png
+    layers/stellplaetze.geojson
+    layers/hydranten.geojson
+```
+
+`map.config.json` folgt dem Schema in der Projektbeschreibung. `crs` darf `EPSG3857` oder `Simple` sein. Der Kartenordner heißt standardmäßig `_map` und lässt sich über `fsmap.config.json` oder `VITE_MAP_DIR` ändern.
+
+Felder für `styleField` (z. B. `status`) liest fsmap aus `meta.json`, inklusive verschachteltem r-base-Block `data`.
+
+## Entwicklung
+
+```bash
+npm install
+npm run dev
+```
+
+Dev-Server: [http://127.0.0.1:3851](http://127.0.0.1:3851)
+
+```bash
+npm test
+npm run build
+npm run preview
+```
+
+Beispiel-Workspace und PWA-Icons neu erzeugen (Python 3 + Pillow):
+
+```bash
+npm run sample
+npm run pwa:icons
+```
+
+## GitHub Pages
+
+```bash
+BASE_PATH=/fsmap/ npm run build
+```
+
+Push auf `main` startet [`.github/workflows/pages.yml`](.github/workflows/pages.yml). In den Repository-Einstellungen Pages auf **GitHub Actions** stellen.
+
+Live-Pfad (nach Freischaltung): `https://<user>.github.io/fsmap/`
+
+Embed für fsidx: `embed.html?embed=1&parentOrigin=…` oder dieselbe Query an `index.html`.
+
+## Host-Protokoll v1
+
+Als Kind in fsidx:
+
+| Richtung | Nachricht |
+|----------|-----------|
+| fsmap → Host | `fsmap/host-ready` |
+| Host → fsmap | `fsmap/host-root` mit `rootHandle` (`FileSystemDirectoryHandle`) |
+| Host → fsmap | `fsmap/host-mutated` (optional `locId`) |
+| fsmap → Host | `fsmap/open-loc` mit `locId` |
+| fsmap → Host | `fsmap/host-mutated` nach Änderung in r-base |
+
+Als Host für r-base (Seitenpanel):
+
+- iframe `…/r-base/embed.html?embed=1&parentOrigin=…&locId=SPL-A04`
+- `r-base/host-ready` → `r-base/host-root`
+- `r-base/host-mutated` lädt `meta.json` neu und aktualisiert Farbe und Tooltip
+
+`VITE_RBASE_EMBED_ORIGIN` setzt die r-base-Basis-URL (Default `https://abx-git.github.io/r-base`).
+
+## Stack
+
+- TypeScript, Vite, React, Tailwind CSS v4
+- Leaflet
+- PWA / Service Worker
+- Statisches Hosting, konfigurierbarer `BASE_PATH`
+
+Kein Backend. Karten- und Sachdaten bleiben im lokalen Ordner.
+
+## Browser
+
+| Funktion | Chrome / Edge | Firefox / Safari |
+|----------|----------------|------------------|
+| Workspace öffnen | ja | nein |
+| Beispiel-Lageplan | ja | ja |
+| r-base-Embed | ja, mit Handle | nur meta.json |

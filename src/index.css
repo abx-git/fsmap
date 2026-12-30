@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+.leaflet-container {
+  height: 100%;
+  width: 100%;
+  background: #d7e0d4;
+  font-family: inherit;
+}
+
+.leaflet-bottom.leaflet-left {
+  margin-bottom: 0.5rem;
+  margin-left: 0.5rem;
+}
+
+.leaflet-tile {
+  outline: 1px solid transparent;
+}
+
+.fsmap-label {
+  background: transparent;
+  border: 0;
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.75);
+  pointer-events: none;
+}
+
+.fsmap-label span {
+  display: block;
+  line-height: 16px;
+}
+
+.leaflet-tooltip {
+  border: 1px solid #d4d4d8;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.08);
+  color: #18181b;
+  font-size: 12px;
+}

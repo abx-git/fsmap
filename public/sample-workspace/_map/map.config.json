@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "title": "Lageplan Flugplatz",
+  "crs": "EPSG3857",
+  "center": [
+    53.6,
+    10.0
+  ],
+  "initialZoom": 17,
+  "minZoom": 16,
+  "maxNativeZoom": 19,
+  "maxZoom": 25,
+  "tileFormat": "png",
+  "layers": [
+    {
+      "id": "stellplaetze",
+      "label": "Stellplätze",
+      "file": "layers/stellplaetze.geojson",
+      "type": "polygon",
+      "visible": true,
+      "rbasePrefix": "SPL",
+      "styleField": "status",
+      "styleMap": {
+        "frei": {
+          "color": "#16a34a",
+          "fillOpacity": 0.35
+        },
+        "belegt": {
+          "color": "#dc2626",
+          "fillOpacity": 0.35
+        },
+        "wartung": {
+          "color": "#d97706",
+          "fillOpacity": 0.4
+        }
+      }
+    },
+    {
+      "id": "hydranten",
+      "label": "Wasseranschlüsse / Hydranten",
+      "file": "layers/hydranten.geojson",
+      "type": "point",
+      "visible": true,
+      "rbasePrefix": "FWS"
+    }
+  ]
+}

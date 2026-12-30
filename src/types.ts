@@ -1,0 +1,78 @@
+export type CrsName = 'EPSG3857' | 'Simple'
+
+export type LayerKind = 'polygon' | 'point' | 'line'
+
+export type StyleRule = {
+  color?: string
+  fillColor?: string
+  fillOpacity?: number
+  weight?: number
+  opacity?: number
+  radius?: number
+}
+
+export type MapLayerConfig = {
+  id: string
+  label: string
+  file: string
+  type: LayerKind
+  visible: boolean
+  rbasePrefix?: string
+  styleField?: string
+  styleMap?: Record<string, StyleRule>
+  style?: StyleRule
+}
+
+export type MapConfig = {
+  version: number
+  title: string
+  crs: CrsName
+  center: [number, number]
+  initialZoom: number
+  minZoom: number
+  maxNativeZoom: number
+  maxZoom: number
+  tileFormat: string
+  mapDir: string
+  layers: MapLayerConfig[]
+}
+
+export type FlatMeta = Record<string, unknown> & {
+  locId?: string
+  bezeichnung?: string
+  kategorie?: string
+  status?: string
+  kennzeichen?: string
+  pruefdatum?: string
+  notes?: string
+}
+
+export type DatasetRecord = {
+  locId: string
+  folderName: string
+  meta: FlatMeta
+  raw: Record<string, unknown>
+  attachments: string[]
+}
+
+export type LoadedLayer = {
+  config: MapLayerConfig
+  geojson: GeoJSON.FeatureCollection
+}
+
+export type LoadedMap = {
+  config: MapConfig
+  layers: LoadedLayer[]
+  records: Map<string, DatasetRecord>
+  warnings: string[]
+}
+
+export type FeatureHit = {
+  locId: string
+  layerId: string
+  layerLabel: string
+  label: string
+  kennzeichen: string
+  bounds: [[number, number], [number, number]] | null
+  latlng: [number, number] | null
+}

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "locId": "SPL-A07",
+  "bezeichnung": "Stellplatz A07",
+  "kategorie": "Stellplatz",
+  "status": "belegt",
+  "kennzeichen": "D-KITE",
+  "lastModified": "2026-12-01T08:00:00.000Z",
+  "notes": "Beispieldatensatz für fsmap.",
+  "tags": [
+    "lageplan"
+  ],
+  "files": [
+    {
+      "path": "hinweis.txt",
+      "sha256": "",
+      "size": 0,
+      "mime": "text/plain",
+      "lastModified": "2026-12-01T08:00:00.000Z"
+    }
+  ],
+  "sync": {
+    "lastSyncedAt": null,
+    "remoteEtag": null
+  }
+}

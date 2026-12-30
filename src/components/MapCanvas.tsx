@@ -1,0 +1,249 @@
+import { useEffect, useRef, useState } from 'react'
+import L from 'leaflet'
+import type { DatasetRecord, LoadedMap } from '../types'
+import { createLocalTileLayer } from '../lib/local-tile-layer'
+import { tooltipHtml } from '../lib/meta'
+import { resolveStyle, toPathOptions } from '../lib/style'
+import type { WorkspaceFs } from '../lib/workspace-fs'
+
+type MapCanvasProps = {
+  fs: WorkspaceFs
+  loaded: LoadedMap
+  visibleLayers: Record<string, boolean>
+  records: Map<string, DatasetRecord>
+  selectedLocId: string | null
+  focusLocId: string | null
+  panelOpen: boolean
+  onSelectLoc: (locId: string) => void
+}
+
+type LayerBundle = {
+  group: L.LayerGroup
+  features: Map<string, L.Layer>
+}
+
+function keepView(map: L.Map): void {
+  const center = map.getCenter()
+  const zoom = map.getZoom()
+  map.invalidateSize({ pan: false })
+  map.setView(center, zoom, { animate: false })
+}
+
+function featureLatLng(layer: L.Layer): L.LatLng | null {
+  if (layer instanceof L.CircleMarker) return layer.getLatLng()
+  if (layer instanceof L.Polygon || layer instanceof L.Polyline) {
+    return layer.getBounds().getCenter()
+  }
+  return null
+}
+
+function addLocLabel(group: L.LayerGroup, layer: L.Layer, locId: string): void {
+  const latlng = featureLatLng(layer)
+  if (!latlng) return
+  L.marker(latlng, {
+    interactive: false,
+    keyboard: false,
+    icon: L.divIcon({
+      className: 'fsmap-label',
+      html: `<span>${locId}</span>`,
+      iconSize: [78, 16],
+      iconAnchor: [39, 8],
+    }),
+  }).addTo(group)
+}
+
+export function MapCanvas({
+  fs,
+  loaded,
+  visibleLayers,
+  records,
+  selectedLocId,
+  focusLocId,
+  panelOpen,
+  onSelectLoc,
+}: MapCanvasProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<L.Map | null>(null)
+  const bundlesRef = useRef<Map<string, LayerBundle>>(new Map())
+  const onSelectRef = useRef(onSelectLoc)
+  const fittedRef = useRef(false)
+  const [mapReady, setMapReady] = useState(false)
+  useEffect(() => {
+    onSelectRef.current = onSelectLoc
+  }, [onSelectLoc])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+
+    const crs = loaded.config.crs === 'Simple' ? L.CRS.Simple : L.CRS.EPSG3857
+    const map = L.map(container, {
+      crs,
+      minZoom: loaded.config.minZoom,
+      maxZoom: loaded.config.maxZoom,
+      zoomControl: false,
+      attributionControl: false,
+    })
+    L.control.zoom({ position: 'bottomleft' }).addTo(map)
+    map.setView(loaded.config.center, loaded.config.initialZoom)
+
+    const tiles = createLocalTileLayer({
+      fs,
+      mapDir: loaded.config.mapDir,
+      tileFormat: loaded.config.tileFormat,
+      minZoom: loaded.config.minZoom,
+      maxZoom: loaded.config.maxZoom,
+      maxNativeZoom: loaded.config.maxNativeZoom,
+      tileSize: 256,
+      errorTileUrl:
+        'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+    })
+    tiles.addTo(map)
+
+    mapRef.current = map
+    const bundles = new Map<string, LayerBundle>()
+    bundlesRef.current = bundles
+    fittedRef.current = false
+    setMapReady(true)
+
+    const resize = () => keepView(map)
+    const observer = new ResizeObserver(resize)
+    observer.observe(container)
+    window.setTimeout(resize, 0)
+
+    return () => {
+      observer.disconnect()
+      map.remove()
+      mapRef.current = null
+      bundlesRef.current = new Map()
+      setMapReady(false)
+    }
+  }, [fs, loaded])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+
+    for (const bundle of bundlesRef.current.values()) {
+      map.removeLayer(bundle.group)
+    }
+    const bundles = new Map<string, LayerBundle>()
+
+    for (const layer of loaded.layers) {
+      const group = L.layerGroup()
+      const features = new Map<string, L.Layer>()
+      const geo = L.geoJSON(layer.geojson, {
+        pointToLayer: (feature, latlng) => {
+          const locId =
+            feature.properties && typeof feature.properties.locId === 'string'
+              ? feature.properties.locId
+              : ''
+          const record = locId ? records.get(locId) : undefined
+          const style = resolveStyle(layer.config, feature, record)
+          return L.circleMarker(latlng, {
+            ...toPathOptions(style),
+            radius: style.radius ?? 8,
+          })
+        },
+        style: (feature) => {
+          if (!feature) return {}
+          const locId =
+            feature.properties && typeof feature.properties.locId === 'string'
+              ? feature.properties.locId
+              : ''
+          const record = locId ? records.get(locId) : undefined
+          return toPathOptions(resolveStyle(layer.config, feature, record))
+        },
+        onEachFeature: (feature, leafletLayer) => {
+          const locId =
+            feature.properties && typeof feature.properties.locId === 'string'
+              ? feature.properties.locId.trim()
+              : ''
+          if (!locId) return
+          features.set(locId, leafletLayer)
+          const record = records.get(locId)
+          leafletLayer.bindTooltip(tooltipHtml(record, locId, layer.config.label), {
+            sticky: true,
+            direction: 'top',
+            opacity: 0.95,
+          })
+          leafletLayer.on('click', () => onSelectRef.current(locId))
+          addLocLabel(group, leafletLayer, locId)
+        },
+      })
+      geo.addTo(group)
+      if (visibleLayers[layer.config.id] !== false) group.addTo(map)
+      bundles.set(layer.config.id, { group, features })
+    }
+
+    bundlesRef.current = bundles
+
+    const bounds = L.latLngBounds([])
+    for (const layer of loaded.layers) {
+      const geo = L.geoJSON(layer.geojson)
+      const layerBounds = geo.getBounds()
+      if (layerBounds.isValid()) bounds.extend(layerBounds)
+    }
+    if (bounds.isValid() && !fittedRef.current && !focusLocId) {
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: loaded.config.initialZoom })
+      fittedRef.current = true
+    }
+  }, [loaded, records, visibleLayers, mapReady, focusLocId])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    for (const layer of loaded.layers) {
+      const bundle = bundlesRef.current.get(layer.config.id)
+      if (!bundle) continue
+      const visible = visibleLayers[layer.config.id] !== false
+      if (visible && !map.hasLayer(bundle.group)) bundle.group.addTo(map)
+      if (!visible && map.hasLayer(bundle.group)) map.removeLayer(bundle.group)
+
+      for (const [locId, leafletLayer] of bundle.features) {
+        const feature = layer.geojson.features.find(
+          (item) => item.properties && item.properties.locId === locId,
+        )
+        if (!feature) continue
+        const record = records.get(locId)
+        const style = resolveStyle(layer.config, feature, record)
+        if (leafletLayer instanceof L.Path) {
+          leafletLayer.setStyle(toPathOptions(style))
+          if (leafletLayer instanceof L.CircleMarker) {
+            leafletLayer.setRadius(style.radius ?? 8)
+          }
+        }
+        leafletLayer.setTooltipContent(tooltipHtml(record, locId, layer.config.label))
+        if (leafletLayer instanceof L.Path) {
+          leafletLayer.setStyle({
+            weight: locId === selectedLocId ? 4 : (style.weight ?? 2),
+          })
+        }
+      }
+    }
+  }, [loaded.layers, records, selectedLocId, visibleLayers, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    const timer = window.setTimeout(() => keepView(map), 50)
+    return () => window.clearTimeout(timer)
+  }, [panelOpen, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !focusLocId) return
+    for (const bundle of bundlesRef.current.values()) {
+      const layer = bundle.features.get(focusLocId)
+      if (!layer) continue
+      if (layer instanceof L.CircleMarker) {
+        map.setView(layer.getLatLng(), Math.max(map.getZoom(), loaded.config.initialZoom))
+      } else if (layer instanceof L.Polygon || layer instanceof L.Polyline) {
+        map.fitBounds(layer.getBounds(), { padding: [48, 48], maxZoom: loaded.config.maxZoom })
+      }
+      break
+    }
+  }, [focusLocId, loaded.config.initialZoom, loaded.config.maxZoom, mapReady])
+
+  return <div ref={containerRef} className="h-full w-full" />
+}

@@ -1,0 +1,14 @@
+export type DirEntry = {
+  name: string
+  kind: 'file' | 'directory'
+}
+
+export type WorkspaceFs = {
+  kind: 'handle' | 'http'
+  name: string
+  rootHandle: FileSystemDirectoryHandle | null
+  readText(relPath: string): Promise<string | null>
+  readBlob(relPath: string): Promise<Blob | null>
+  listNames(relPath: string): Promise<DirEntry[]>
+  existsDir(relPath: string): Promise<boolean>
+}
