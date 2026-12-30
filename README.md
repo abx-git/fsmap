@@ -10,7 +10,8 @@ fsmap nutzt eine wählbare **Basemap** (z. B. OpenStreetMap) und optional loka
 - Kacheln direkt vom `FileSystemDirectoryHandle` lesen (`LocalTileLayer`)
 - Zoom über die native Kachelstufe hinaus (`maxNativeZoom` / `maxZoom` bis 25)
 - CRS `EPSG3857` oder `Simple` (Pixelkoordinaten ohne GPS)
-- Ebenen ein- und ausblenden, Suche nach `locId` oder Kennzeichen
+- Ebenen ein- und ausblenden, **Ebenen anlegen** und Objekte zeichnen (Punkt/Linie/Fläche) — jedes Objekt erzeugt einen **r-base-Datensatz** (`meta.json`) und einen GeoJSON-Eintrag mit `locId`
+- Suche nach `locId` oder Kennzeichen; Metadaten in R-Base bearbeiten
 - Seitenpanel mit `meta.json` und, bei lokalem Handle, r-base `embed.html`
 - Einbettung in fsidx über Host-Protokoll v1 (`embed=1&parentOrigin=…`)
 - Beispiel-Lageplan ohne Ordnerzugriff (mitgelieferter Demo-Workspace)

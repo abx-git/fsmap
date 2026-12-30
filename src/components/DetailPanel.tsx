@@ -10,11 +10,21 @@ type DetailPanelProps = {
   fs: WorkspaceFs
   onClose: () => void
   onHostMutated: () => void
+  canEdit?: boolean
+  onDelete?: () => void
 }
 
 const HIDDEN_KEYS = new Set(['schemaVersion', 'files', 'sync', 'data'])
 
-export function DetailPanel({ locId, record, fs, onClose, onHostMutated }: DetailPanelProps) {
+export function DetailPanel({
+  locId,
+  record,
+  fs,
+  onClose,
+  onHostMutated,
+  canEdit,
+  onDelete,
+}: DetailPanelProps) {
   const canEmbed = Boolean(fs.rootHandle)
   const [tab, setTab] = useState<'meta' | 'rbase'>(canEmbed ? 'rbase' : 'meta')
   const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({})
@@ -60,14 +70,25 @@ export function DetailPanel({ locId, record, fs, onClose, onHostMutated }: Detai
             {record?.meta.bezeichnung || 'Kein r-base-Datensatz im Workspace'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
-          aria-label="Seitenpanel schließen"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {canEdit && onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              className="rounded-md border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+            >
+              Aus Karte entfernen
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+            aria-label="Seitenpanel schließen"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="flex shrink-0 gap-1 border-b border-zinc-200 px-3 py-1.5">

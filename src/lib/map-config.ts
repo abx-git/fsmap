@@ -48,7 +48,7 @@ function parseBasemapId(value: unknown): BasemapId | null {
 
 function parseLayerKind(value: unknown): LayerKind {
   const raw = asString(value, 'polygon')
-  if (raw === 'point' || raw === 'line' || raw === 'polygon') return raw
+  if (raw === 'point' || raw === 'line' || raw === 'polygon' || raw === 'multipolygon') return raw
   return 'polygon'
 }
 

@@ -156,6 +156,14 @@ export function workspaceFromHandle(handle: FileSystemDirectoryHandle): Workspac
       await writable.write(contents)
       await writable.close()
     },
+    async mkdir(relPath) {
+      const parts = splitPath(relPath)
+      if (!parts.length) return
+      let current = handle
+      for (const part of parts) {
+        current = await current.getDirectoryHandle(part, { create: true })
+      }
+    },
   }
 }
 

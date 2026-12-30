@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
+import 'leaflet-draw'
+import type { DrawTool } from '../lib/layer-data'
 import type { BasemapId, DatasetRecord, LoadedMap } from '../types'
 import { basemapDefinition } from '../lib/basemaps'
 import { createLocalTileLayer } from '../lib/local-tile-layer'
@@ -18,6 +20,10 @@ type MapCanvasProps = {
   focusLocId: string | null
   panelOpen: boolean
   onSelectLoc: (locId: string) => void
+  canEdit?: boolean
+  activeLayerId?: string | null
+  drawTool?: DrawTool
+  onDrawCreated?: (layer: L.Layer) => void
 }
 
 type LayerBundle = {
@@ -66,16 +72,24 @@ export function MapCanvas({
   focusLocId,
   panelOpen,
   onSelectLoc,
+  canEdit = false,
+  activeLayerId = null,
+  drawTool = null,
+  onDrawCreated,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const bundlesRef = useRef<Map<string, LayerBundle>>(new Map())
   const onSelectRef = useRef(onSelectLoc)
+  const onDrawCreatedRef = useRef(onDrawCreated)
   const fittedRef = useRef(false)
   const [mapReady, setMapReady] = useState(false)
   useEffect(() => {
     onSelectRef.current = onSelectLoc
   }, [onSelectLoc])
+  useEffect(() => {
+    onDrawCreatedRef.current = onDrawCreated
+  }, [onDrawCreated])
 
   useEffect(() => {
     const container = containerRef.current
@@ -261,6 +275,43 @@ export function MapCanvas({
       break
     }
   }, [focusLocId, loaded.config.initialZoom, loaded.config.maxZoom, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !canEdit || !drawTool || !activeLayerId) return
+
+    const drawMap = map as L.DrawMap
+    const guide = new L.FeatureGroup().addTo(map)
+    let activeDraw: L.Draw.Feature | undefined
+
+    const shapeOptions = { color: '#0f766e', weight: 2, fillOpacity: 0.25 }
+
+    if (drawTool === 'point') {
+      activeDraw = new L.Draw.Marker(drawMap, {
+        icon: L.divIcon({ className: 'fsmap-draw-point', iconSize: [12, 12] }),
+      })
+    } else if (drawTool === 'line') {
+      activeDraw = new L.Draw.Polyline(drawMap, { shapeOptions })
+    } else if (drawTool === 'polygon') {
+      activeDraw = new L.Draw.Polygon(drawMap, { shapeOptions, allowIntersection: false })
+    }
+
+    const onCreated = (event: L.LeafletEvent) => {
+      const created = event as L.DrawEvents.Created
+      guide.addLayer(created.layer)
+      onDrawCreatedRef.current?.(created.layer)
+      activeDraw?.enable()
+    }
+
+    map.on(L.Draw.Event.CREATED, onCreated)
+    activeDraw?.enable()
+
+    return () => {
+      map.off(L.Draw.Event.CREATED, onCreated)
+      activeDraw?.disable()
+      map.removeLayer(guide)
+    }
+  }, [canEdit, drawTool, activeLayerId, mapReady])
 
   return <div ref={containerRef} className="h-full w-full" />
 }

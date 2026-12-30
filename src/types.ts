@@ -3,7 +3,7 @@ export type CrsName = 'EPSG3857' | 'Simple'
 /** `localTiles` = nur lokale XYZ-Kacheln (Legacy-Default ohne Feld). */
 export type BasemapId = 'none' | 'osm' | 'cartoLight' | 'cartoDark' | 'localTiles'
 
-export type LayerKind = 'polygon' | 'point' | 'line'
+export type LayerKind = 'polygon' | 'multipolygon' | 'point' | 'line'
 
 export type StyleRule = {
   color?: string

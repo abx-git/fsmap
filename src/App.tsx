@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FolderOpen, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { DetailPanel } from './components/DetailPanel'
 import { BasemapControl } from './components/BasemapControl'
-import { LayerControl } from './components/LayerControl'
+import { LayerManagePanel } from './components/LayerManagePanel'
 import { MapCanvas } from './components/MapCanvas'
 import { SearchBox } from './components/SearchBox'
 import { Welcome } from './components/Welcome'
@@ -13,7 +13,18 @@ import {
   notifyHostReady,
   parseEmbedBoot,
 } from './lib/host-embed'
+import {
+  appendFeatureToLayer,
+  ensureEmptyLayerFile,
+  newLayerConfig,
+  removeFeatureFromLayers,
+  writeMapConfigLayers,
+  type DrawTool,
+} from './lib/layer-data'
+import { geoJsonFromLeafletLayer } from './lib/map-geometry'
 import { patchMapConfigBasemap } from './lib/save-map-config'
+import type { LayerKind } from './types'
+import L from 'leaflet'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
 import { collectHits, filterHits } from './lib/search'
 import type { BasemapId, DatasetRecord, FeatureHit, LoadedMap } from './types'
@@ -48,6 +59,9 @@ export default function App() {
   const [localTiles, setLocalTiles] = useState(false)
   const [savingBasemap, setSavingBasemap] = useState(false)
   const [configPath, setConfigPath] = useState<string | null>(null)
+  const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
+  const [drawTool, setDrawTool] = useState<DrawTool>(null)
+  const [dataBusy, setDataBusy] = useState(false)
 
   const hits = useMemo(
     () => (loaded ? collectHits(loaded.layers, records) : []),
@@ -65,6 +79,11 @@ export default function App() {
     setBasemap(next.config.basemap)
     setLocalTiles(next.config.localTiles)
     setConfigPath(next.configPath)
+    setActiveLayerId((prev) => {
+      if (prev && next.layers.some((l) => l.config.id === prev)) return prev
+      return next.layers[0]?.config.id ?? null
+    })
+    setDrawTool(null)
     setStatus(`${nextFs.name} · ${next.layers.length} Ebenen · ${next.records.size} Datensätze`)
     setError(next.warnings[0] ?? null)
     if (locId) {
@@ -174,6 +193,134 @@ export default function App() {
   const canPersistBasemap = Boolean(
     fs && fs.kind === 'handle' && fs.writeText && configPath && loaded,
   )
+  const canEditData = canPersistBasemap
+
+  const reloadWorkspace = useCallback(async () => {
+    if (!fs) return
+    const next = await loadMapWorkspace(fs)
+    applyLoaded(fs, next)
+  }, [fs, applyLoaded])
+
+  const handleAddLayer = () => {
+    if (!canEditData || !fs || !loaded || !configPath) return
+    const label = window.prompt('Name der neuen Ebene:')
+    if (label === null || !label.trim()) return
+    const kindInput = window.prompt(
+      'Geometrietyp:\n1 = Punkte\n2 = Linien\n3 = Flächen / Multipolygone\n\nNummer:',
+      '3',
+    )
+    const kindMap: Record<string, LayerKind> = {
+      '1': 'point',
+      '2': 'line',
+      '3': 'polygon',
+      point: 'point',
+      line: 'line',
+      polygon: 'polygon',
+      multipolygon: 'multipolygon',
+    }
+    const type = kindMap[kindInput?.trim().toLowerCase() ?? ''] ?? 'polygon'
+    const prefix = window.prompt('r-base-Präfix für neue locIds (z. B. SPL, FWS):', 'OBJ') ?? ''
+    void (async () => {
+      setDataBusy(true)
+      try {
+        const configs = loaded.layers.map((l) => l.config)
+        const created = newLayerConfig(configs, {
+          label: label.trim(),
+          type,
+          rbasePrefix: prefix.trim() || undefined,
+        })
+        if (fs.mkdir) await fs.mkdir(`${loaded.config.mapDir}/layers`)
+        await ensureEmptyLayerFile(fs, loaded.config.mapDir, created.file)
+        await writeMapConfigLayers(fs, configPath, [...configs, created])
+        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'layer')
+        await reloadWorkspace()
+        setActiveLayerId(created.id)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setDataBusy(false)
+      }
+    })()
+  }
+
+  const handleDeleteLayer = (layerId: string) => {
+    if (!canEditData || !fs || !loaded || !configPath) return
+  const layer = loaded.layers.find((l) => l.config.id === layerId)
+    if (!layer) return
+    if (
+      !window.confirm(
+        `Ebene „${layer.config.label}“ aus map.config.json entfernen?\n\nDie GeoJSON-Datei bleibt im Ordner; r-base-Datensätze werden nicht gelöscht.`,
+      )
+    ) {
+      return
+    }
+    void (async () => {
+      setDataBusy(true)
+      try {
+        const nextConfigs = loaded.layers.map((l) => l.config).filter((l) => l.id !== layerId)
+        await writeMapConfigLayers(fs, configPath, nextConfigs)
+        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'layer')
+        await reloadWorkspace()
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setDataBusy(false)
+      }
+    })()
+  }
+
+  const handleDrawCreated = (leafletLayer: L.Layer) => {
+    if (!canEditData || !fs || !loaded || !configPath || !activeLayerId) return
+    const geometry = geoJsonFromLeafletLayer(leafletLayer)
+    if (!geometry) return
+    void (async () => {
+      setDataBusy(true)
+      try {
+        const locIds = [...records.keys(), ...loaded.layers.flatMap((l) =>
+          l.geojson.features
+            .map((f) => (f.properties?.locId as string | undefined)?.trim())
+            .filter(Boolean),
+        )] as string[]
+        const { locId } = await appendFeatureToLayer(
+          fs,
+          loaded.config,
+          activeLayerId,
+          geometry,
+          locIds,
+        )
+        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, locId)
+        await reloadWorkspace()
+        setSelectedLocId(locId)
+        setFocusLocId(locId)
+        setPanelOpen(true)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setDataBusy(false)
+      }
+    })()
+  }
+
+  const handleDeleteFeature = (locId: string) => {
+    if (!canEditData || !fs || !loaded) return
+    if (!window.confirm(`Objekt „${locId}“ aus den Ebenen entfernen? Der r-base-Ordner bleibt erhalten.`)) {
+      return
+    }
+    void (async () => {
+      setDataBusy(true)
+      try {
+        await removeFeatureFromLayers(fs, loaded.config, locId)
+        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, locId)
+        await reloadWorkspace()
+        setSelectedLocId(null)
+        setPanelOpen(false)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setDataBusy(false)
+      }
+    })()
+  }
 
   const handleBasemapChange = (next: { basemap: BasemapId; localTiles: boolean }) => {
     setBasemap(next.basemap)
@@ -265,6 +412,10 @@ export default function App() {
             focusLocId={focusLocId}
             panelOpen={panelOpen && Boolean(selectedLocId)}
             onSelectLoc={selectLoc}
+            canEdit={canEditData}
+            activeLayerId={activeLayerId}
+            drawTool={drawTool}
+            onDrawCreated={handleDrawCreated}
           />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-col gap-2 p-3 md:flex-row md:items-start md:justify-end md:flex-wrap">
             <div className="flex w-full flex-col gap-2 md:mr-auto md:max-w-md md:flex-1">
@@ -278,12 +429,23 @@ export default function App() {
               saving={savingBasemap}
               onChange={handleBasemapChange}
             />
-            <LayerControl
+            <LayerManagePanel
               layers={loaded.layers.map((layer) => layer.config)}
               visible={visibleLayers}
-              onToggle={(id) =>
+              activeLayerId={activeLayerId}
+              drawTool={drawTool}
+              canEdit={canEditData}
+              busy={dataBusy}
+              onToggleVisible={(id) =>
                 setVisibleLayers((prev) => ({ ...prev, [id]: prev[id] === false }))
               }
+              onSelectLayer={(id) => {
+                setActiveLayerId(id)
+                setDrawTool(null)
+              }}
+              onDrawTool={setDrawTool}
+              onAddLayer={handleAddLayer}
+              onDeleteLayer={handleDeleteLayer}
             />
           </div>
         </div>
@@ -297,6 +459,8 @@ export default function App() {
               fs={fs}
               onClose={() => setPanelOpen(false)}
               onHostMutated={() => void refreshLoc(selectedLocId)}
+              canEdit={canEditData}
+              onDelete={() => handleDeleteFeature(selectedLocId)}
             />
           </div>
         )}
