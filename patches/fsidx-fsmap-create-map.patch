@@ -1,813 +1,331 @@
-From 6c477f3ee84e624478e8dc04a6ef659cd828dbea Mon Sep 17 00:00:00 2001
+From 17b41e8b23f18d99ee0b2efe49f62696da91bdc1 Mon Sep 17 00:00:00 2001
 From: Cursor Agent <cursoragent@cursor.com>
-Date: Wed, 30 Dec 2026 08:19:36 +0000
-Subject: [PATCH] Embed fsmap Lageplan with host-v1 iframe integration
+Date: Wed, 30 Dec 2026 08:28:49 +0000
+Subject: [PATCH] Add fsmap map creation from Anlegen toolbar
 
-Add fsmap embed module and FsmapEmbed component mirroring R-Base host
-protocol (fsmap/host-*). Detect map workspaces from _map/map.config.json
-or fsmap.config.json, show the map at workspace scope with toggles in the
-ScopeBar, forward open-loc to navigation, and persist embed preferences.
+Scaffold _map/map.config.json, empty GeoJSON layer, and tiles folder from
+the current scope with Simple or EPSG3857 defaults, then navigate to the map.
 ---
- README.md                           |   7 ++
- src/App.tsx                         |  72 +++++++++++++++
- src/components/FileBrowser.tsx      |   9 ++
- src/components/ScopeBar.tsx         |  40 +++++++-
- src/components/fsmap/FsmapEmbed.tsx | 136 ++++++++++++++++++++++++++++
- src/hooks/useFileIndex.ts           |  16 ++++
- src/lib/file-sources.ts             |   3 +
- src/lib/fsmap/fsmap-embed-prefs.ts  |  27 ++++++
- src/lib/fsmap/fsmap-embed.ts        |  33 +++++++
- src/lib/fsmap/fsmap-paths.test.ts   |  24 +++++
- src/lib/fsmap/fsmap-paths.ts        |  67 ++++++++++++++
- src/lib/workspace-persist.ts        |   2 +
- src/lib/workspace-special-roots.ts  |  11 ++-
- 13 files changed, 445 insertions(+), 2 deletions(-)
- create mode 100644 src/components/fsmap/FsmapEmbed.tsx
- create mode 100644 src/lib/fsmap/fsmap-embed-prefs.ts
- create mode 100644 src/lib/fsmap/fsmap-embed.ts
- create mode 100644 src/lib/fsmap/fsmap-paths.test.ts
- create mode 100644 src/lib/fsmap/fsmap-paths.ts
+ README.md                                    |  1 +
+ src/App.tsx                                  | 43 ++++++++-
+ src/components/FileBrowser.tsx               |  3 +
+ src/components/ScopeCreateActions.tsx        | 15 +++
+ src/lib/fsmap/create-fsmap-workspace.test.ts | 25 +++++
+ src/lib/fsmap/create-fsmap-workspace.ts      | 96 ++++++++++++++++++++
+ src/lib/fsmap/fsmap-paths.ts                 |  8 ++
+ 7 files changed, 190 insertions(+), 1 deletion(-)
+ create mode 100644 src/lib/fsmap/create-fsmap-workspace.test.ts
+ create mode 100644 src/lib/fsmap/create-fsmap-workspace.ts
 
 diff --git a/README.md b/README.md
-index 4c270220..f81cc10a 100644
+index f81cc10a..6c1f0573 100644
 --- a/README.md
 +++ b/README.md
-@@ -83,6 +83,13 @@ projekt/phase/
- - **Einzeldateien:** `meta.json` / `r-base.project.json` weiterhin **Vorschau** + **In R-Base öffnen…** (`rbase-open.html?path=…`).
- - Env: `VITE_RBASE_EMBED_ORIGIN` (Default `https://abx-git.github.io/r-base`) — Basis-URL für `embed.html` (analog `VITE_E2_EMBED_ORIGIN`).
+@@ -87,6 +87,7 @@ projekt/phase/
  
-+### fsmap (Lageplan)
-+
-+- **[fsmap](https://github.com/abx-git/fsmap)** — serverloser Lageplan mit lokalen XYZ-Kacheln, GeoJSON und r-base-Kopplung per `locId`.
-+- **Erkennung:** Liegt `_map/map.config.json` oder `fsmap.config.json` im indexierten Baum, gilt der übergeordnete Ordner als **Karten-Workspace**. Im Scope **genau auf diesen Stamm** ersetzt fsidx die Dateiliste durch die **eingebettete fsmap-Oberfläche** (Iframe, Workspace-`FileSystemDirectoryHandle` per Host-Protokoll v1, Nachrichten `fsmap/host-*`). Hat derselbe Stamm auch R-Base, hat **fsmap Vorrang** vor der R-Base-Einbettung.
-+- Klicks auf Kartenobjekte können per `fsmap/open-loc` den Scope auf den Datensatz-Ordner setzen; Änderungen in fsmap/r-base lösen wie bei R-Base eine verzögerte Scope-Aktualisierung aus.
-+- Env: `VITE_FSMAP_EMBED_ORIGIN` (Default `https://abx-git.github.io/fsmap`) — Basis-URL für `embed.html`.
-+
- ### Spickzettel (`*.spickzettel.json`)
+ - **[fsmap](https://github.com/abx-git/fsmap)** — serverloser Lageplan mit lokalen XYZ-Kacheln, GeoJSON und r-base-Kopplung per `locId`.
+ - **Erkennung:** Liegt `_map/map.config.json` oder `fsmap.config.json` im indexierten Baum, gilt der übergeordnete Ordner als **Karten-Workspace**. Im Scope **genau auf diesen Stamm** ersetzt fsidx die Dateiliste durch die **eingebettete fsmap-Oberfläche** (Iframe, Workspace-`FileSystemDirectoryHandle` per Host-Protokoll v1, Nachrichten `fsmap/host-*`). Hat derselbe Stamm auch R-Base, hat **fsmap Vorrang** vor der R-Base-Einbettung.
++- **Anlegen:** Toolbar „Anlegen“ → **Lageplan** (Karten-Symbol) im gewünschten Scope — legt `_map/map.config.json`, leere Ebene `layers/objekte.geojson`, Ordner `tiles/` und (bei Simple) eine Pixel-Karte ohne Kacheln an; bei **EPSG3857** kannst du danach XYZ-Kacheln unter `_map/tiles/{z}/{x}/{y}.png` ablegen.
+ - Klicks auf Kartenobjekte können per `fsmap/open-loc` den Scope auf den Datensatz-Ordner setzen; Änderungen in fsmap/r-base lösen wie bei R-Base eine verzögerte Scope-Aktualisierung aus.
+ - Env: `VITE_FSMAP_EMBED_ORIGIN` (Default `https://abx-git.github.io/fsmap`) — Basis-URL für `embed.html`.
  
- - Lokale **Prozedur- und Befehlslisten** in einer JSON-Datei (Schema: [`spickzettel.v1.schema.json`](public/schemas/spickzettel.v1.schema.json), Format **fsidx-spickzettel-v1**).
 diff --git a/src/App.tsx b/src/App.tsx
-index f5560232..85b258a3 100644
+index 85b258a3..244121d9 100644
 --- a/src/App.tsx
 +++ b/src/App.tsx
-@@ -75,6 +75,7 @@ import { DrawioDetailPanel } from './components/drawio/DrawioDetailPanel'
- import { E2DetailPanel } from './components/e2/E2DetailPanel'
- import { Et2DetailPanel } from './components/et2/Et2DetailPanel'
- import { RBaseDetailPanel } from './components/r-base/RBaseDetailPanel'
-+import { FsmapEmbed } from './components/fsmap/FsmapEmbed'
- import { RBaseEmbed } from './components/r-base/RBaseEmbed'
- import {
-   createRBaseDatasetInScope,
-@@ -143,6 +144,11 @@ import { SidePanelToggle } from './components/SidePanelToggle'
- import { clearMarkdownDrafts, useMarkdownDocument } from './hooks/useMarkdownDocument'
- import { clearHtmlDrafts, useHtmlDocument } from './hooks/useHtmlDocument'
- import { clearCsvDrafts, useCsvDocument } from './hooks/useCsvDocument'
-+import {
-+  isFsmapEmbedDisabledForRoot,
-+  toggleFsmapEmbedDisabled,
-+} from './lib/fsmap/fsmap-embed-prefs'
-+import { scopeFsmapRoot } from './lib/fsmap/fsmap-paths'
+@@ -148,7 +148,8 @@ import {
+   isFsmapEmbedDisabledForRoot,
+   toggleFsmapEmbedDisabled,
+ } from './lib/fsmap/fsmap-embed-prefs'
+-import { scopeFsmapRoot } from './lib/fsmap/fsmap-paths'
++import { createFsmapWorkspaceAtScope } from './lib/fsmap/create-fsmap-workspace'
++import { mapConfigPathForScope, scopeFsmapRoot } from './lib/fsmap/fsmap-paths'
  import {
    isRBaseEmbedDisabledForRoot,
    toggleRBaseEmbedDisabled,
-@@ -298,6 +304,16 @@ function App() {
-     return norm === scoped ? scoped : null
-   }, [currentPath, workspaceSpecialRoots.rbaseRoots, fileSources?.rbaseEmbedDisabledRoots])
- 
-+  const embeddedFsmapRoot = useMemo(() => {
-+    const roots = workspaceSpecialRoots.fsmapRoots
-+    if (!roots.length) return null
-+    const norm = currentPath.replace(/\\/g, '/')
-+    const scoped = scopeFsmapRoot(norm, roots)
-+    if (scoped === null) return null
-+    if (isFsmapEmbedDisabledForRoot(scoped, fileSources?.fsmapEmbedDisabledRoots)) return null
-+    return norm === scoped ? scoped : null
-+  }, [currentPath, workspaceSpecialRoots.fsmapRoots, fileSources?.fsmapEmbedDisabledRoots])
-+
-   const handleSetRBaseEmbedEnabled = useCallback((workspaceRoot: string, enabled: boolean) => {
-     setFileSources((prev) => {
-       if (!prev) return prev
-@@ -312,6 +328,20 @@ function App() {
-     })
-   }, [])
- 
-+  const handleSetFsmapEmbedEnabled = useCallback((workspaceRoot: string, enabled: boolean) => {
-+    setFileSources((prev) => {
-+      if (!prev) return prev
-+      return {
-+        ...prev,
-+        fsmapEmbedDisabledRoots: toggleFsmapEmbedDisabled(
-+          prev.fsmapEmbedDisabledRoots,
-+          workspaceRoot,
-+          !enabled,
-+        ),
-+      }
-+    })
-+  }, [])
-+
-   const browserEntries = useMemo(() => {
-     if (!manifest) return []
-     const roots = new Set(workspaceSpecialRoots.rbaseRoots)
-@@ -534,6 +564,20 @@ function App() {
-     return selectedNode.path
-   }, [selectedNode])
- 
-+  const fsmapEmbedLocId = useMemo(() => {
-+    if (embeddedFsmapRoot === null || !selectedNode) return null
-+    const norm = selectedNode.path.replace(/\\/g, '/')
-+    const root = embeddedFsmapRoot.replace(/\\/g, '/')
-+    let rel = norm
-+    if (root) {
-+      if (norm === root) return null
-+      if (!norm.startsWith(`${root}/`)) return null
-+      rel = norm.slice(root.length + 1)
-+    }
-+    const top = rel.split('/').filter(Boolean)[0]
-+    return top ?? null
-+  }, [embeddedFsmapRoot, selectedNode])
-+
-   const isLegacyTaskFile = useMemo(
-     () => selectedNode?.kind === 'file' && isTaskFilePath(selectedNode.path),
-     [selectedNode],
-@@ -720,6 +764,18 @@ function App() {
+@@ -1703,6 +1704,45 @@ function App() {
      ],
    )
  
-+  const handleFsmapOpenLoc = useCallback(
-+    (locId: string) => {
-+      const root = embeddedFsmapRoot ?? ''
-+      const trimmed = locId.trim()
-+      if (!trimmed) return
-+      const path = root ? `${root}/${trimmed}`.replace(/\/+/g, '/') : trimmed
-+      const entry = manifest?.entries.find((e) => e.path === path)
-+      navigateToPath(path, entry?.id ?? null)
++  const handleNewFsmap = useCallback(
++    async (parentPath: string) => {
++      if (!fileSources || !canWrite || !manifest) {
++        window.alert('Lageplan anlegen: Chrome/Edge mit Schreibzugriff.')
++        return
++      }
++      const norm = parentPath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '')
++      const mapConfigPath = mapConfigPathForScope(norm)
++      if (manifest.entries.some((e) => e.path === mapConfigPath)) {
++        window.alert(`In diesem Scope existiert bereits „${mapConfigPath}“.`)
++        return
++      }
++      const title = window.prompt('Titel des Lageplans:', norm ? norm.split('/').pop() : 'Lageplan')
++      if (title === null || !title.trim()) return
++      const useSimple = window.confirm(
++        'Einstieg mit „Simple“-Koordinaten (Pixel-Karte, ohne Georeferenz und ohne XYZ-Kacheln)?\n\nOK = Simple\nAbbrechen = EPSG3857 (für echte Kacheln / GPS)',
++      )
++      const crs = useSimple ? 'Simple' : 'EPSG3857'
++      if (
++        !window.confirm(
++          `Lageplan in „${norm || 'Workspace-Stamm'}“ anlegen?\n\nEs werden angelegt:\n• _map/map.config.json\n• _map/layers/objekte.geojson (leer)\n• _map/tiles/ (Ordner für Kacheln)\n\nIm Scope auf diesen Ordner öffnet sich die fsmap-Karte.`,
++        )
++      ) {
++        return
++      }
++      try {
++        const { rows, fsmapRoot } = await createFsmapWorkspaceAtScope(fileSources, norm, {
++          title: title.trim(),
++          crs,
++        })
++        for (const row of rows) registerSidecarFile(row)
++        navigateToPath(fsmapRoot, null)
++      } catch (err) {
++        window.alert(err instanceof Error ? err.message : 'Lageplan konnte nicht angelegt werden.')
++      }
 +    },
-+    [embeddedFsmapRoot, manifest, navigateToPath],
++    [fileSources, canWrite, manifest, registerSidecarFile, navigateToPath],
 +  )
 +
-   useEffect(() => {
-     const next = sanitizeScopePath(currentPath, showEt2DotFiles)
-     if (next !== currentPath) setCurrentPath(next)
-@@ -2752,6 +2808,19 @@ function App() {
-       onClose={() => setMetadataTarget(null)}
-       saveError={saveError}
-     />
-+  ) : embeddedFsmapRoot &&
-+    fileSources?.kind === 'handles' &&
-+    !metadataTarget &&
-+    (!fileView || viewerPinned) ? (
-+    <FsmapEmbed
-+      workspaceRoot={embeddedFsmapRoot}
-+      fileSources={fileSources}
-+      locId={fsmapEmbedLocId}
-+      onHostMutated={handleRBaseHostMutated}
-+      onOpenLoc={handleFsmapOpenLoc}
-+      onShowFolderView={(root) => handleSetFsmapEmbedEnabled(root, false)}
-+      className="h-full min-h-[60vh]"
-+    />
-   ) : embeddedRBaseRoot &&
-     fileSources?.kind === 'handles' &&
-     !metadataTarget &&
-@@ -2820,6 +2889,9 @@ function App() {
-       rbaseRoots={workspaceSpecialRoots.rbaseRoots}
-       rbaseEmbedDisabledRoots={fileSources?.rbaseEmbedDisabledRoots}
-       onSetRBaseEmbedEnabled={fileSources ? handleSetRBaseEmbedEnabled : undefined}
-+      fsmapRoots={workspaceSpecialRoots.fsmapRoots}
-+      fsmapEmbedDisabledRoots={fileSources?.fsmapEmbedDisabledRoots}
-+      onSetFsmapEmbedEnabled={fileSources ? handleSetFsmapEmbedEnabled : undefined}
-       onUnlockVault={(root) => setVaultUnlockTarget(root)}
-       onLockVault={handleVaultLock}
-     />
+   const handleNewRBase = useCallback(
+     async (parentPath: string) => {
+       if (!fileSources || !canWrite || !manifest) {
+@@ -2883,6 +2923,7 @@ function App() {
+       onNewE2Board={() => void handleNewE2Board(currentPath)}
+       onNewEt2Board={() => void handleNewEt2Board(currentPath)}
+       onNewRBase={() => void handleNewRBase(currentPath)}
++      onNewFsmap={() => void handleNewFsmap(currentPath)}
+       pluginCreateActions={pluginCreateActions}
+       onUploadFiles={(files) => void handleUploadFilesToScope(currentPath, files)}
+       vaultRoots={workspaceSpecialRoots.vaultRoots}
 diff --git a/src/components/FileBrowser.tsx b/src/components/FileBrowser.tsx
-index 28d98c73..563ad188 100644
+index 563ad188..86ff4ff9 100644
 --- a/src/components/FileBrowser.tsx
 +++ b/src/components/FileBrowser.tsx
-@@ -75,6 +75,9 @@ interface FileBrowserProps {
-   rbaseRoots?: string[]
-   rbaseEmbedDisabledRoots?: string[]
-   onSetRBaseEmbedEnabled?: (workspaceRoot: string, enabled: boolean) => void
-+  fsmapRoots?: string[]
-+  fsmapEmbedDisabledRoots?: string[]
-+  onSetFsmapEmbedEnabled?: (workspaceRoot: string, enabled: boolean) => void
-   onUnlockVault?: (vaultRoot: string) => void
-   onLockVault?: (vaultRoot: string) => void
-   onUploadFiles?: (files: File[]) => void
-@@ -125,6 +128,9 @@ export function FileBrowser({
-   rbaseRoots = [],
-   rbaseEmbedDisabledRoots = [],
-   onSetRBaseEmbedEnabled,
-+  fsmapRoots = [],
-+  fsmapEmbedDisabledRoots = [],
-+  onSetFsmapEmbedEnabled,
-   onUnlockVault,
-   onLockVault,
-   onUploadFiles,
-@@ -427,6 +433,9 @@ export function FileBrowser({
-           rbaseRoots={rbaseRoots}
-           rbaseEmbedDisabledRoots={rbaseEmbedDisabledRoots}
-           onSetRBaseEmbedEnabled={onSetRBaseEmbedEnabled}
-+          fsmapRoots={fsmapRoots}
-+          fsmapEmbedDisabledRoots={fsmapEmbedDisabledRoots}
-+          onSetFsmapEmbedEnabled={onSetFsmapEmbedEnabled}
-         />
+@@ -68,6 +68,7 @@ interface FileBrowserProps {
+   onNewE2Board?: () => void
+   onNewEt2Board?: () => void
+   onNewRBase?: () => void
++  onNewFsmap?: () => void
+   pluginCreateActions?: PluginCreateAction[]
+   onNewVaultFolder?: () => void
+   vaultRoots?: string[]
+@@ -122,6 +123,7 @@ export function FileBrowser({
+   onNewE2Board,
+   onNewEt2Board,
+   onNewRBase,
++  onNewFsmap,
+   pluginCreateActions,
+   onNewVaultFolder,
+   vaultRoots = [],
+@@ -451,6 +453,7 @@ export function FileBrowser({
+             onNewE2Board={onNewE2Board}
+             onNewEt2Board={onNewEt2Board}
+             onNewRBase={onNewRBase}
++            onNewFsmap={onNewFsmap}
+             pluginCreateActions={pluginCreateActions}
+             onNewVaultFolder={onNewVaultFolder}
+           />
+diff --git a/src/components/ScopeCreateActions.tsx b/src/components/ScopeCreateActions.tsx
+index 063f0587..9e693653 100644
+--- a/src/components/ScopeCreateActions.tsx
++++ b/src/components/ScopeCreateActions.tsx
+@@ -6,6 +6,7 @@ import {
+   Table2,
+   LayoutGrid,
+   Link2,
++  Map,
+   PenLine,
+   Shield,
+ } from 'lucide-react'
+@@ -32,6 +33,7 @@ interface ScopeCreateActionsProps {
+   onNewEt2Board?: () => void
+   onNewVaultFolder?: () => void
+   onNewRBase?: () => void
++  onNewFsmap?: () => void
+   pluginCreateActions?: PluginCreateAction[]
+   compact?: boolean
+   /** Optional extra chips after Markdown (e.g. header “Neue Aufgaben-Datei”). */
+@@ -50,6 +52,7 @@ export function ScopeCreateActions({
+   onNewEt2Board,
+   onNewVaultFolder,
+   onNewRBase,
++  onNewFsmap,
+   pluginCreateActions = [],
+   compact,
+   extra,
+@@ -132,6 +135,18 @@ export function ScopeCreateActions({
+           <Database className="h-4 w-4" />
+         </button>
        )}
-       <div className="shrink-0">
-diff --git a/src/components/ScopeBar.tsx b/src/components/ScopeBar.tsx
-index 8a7bef27..e2363edd 100644
---- a/src/components/ScopeBar.tsx
-+++ b/src/components/ScopeBar.tsx
-@@ -1,4 +1,6 @@
--import { ChevronRight, Database, Focus, FolderOpen, Lock, Shield } from 'lucide-react'
-+import { ChevronRight, Database, Focus, FolderOpen, Lock, Map, Shield } from 'lucide-react'
-+import { scopeFsmapRoot } from '../lib/fsmap/fsmap-paths'
-+import { isFsmapEmbedDisabledForRoot } from '../lib/fsmap/fsmap-embed-prefs'
- import { scopeAncestorCrumbs } from '../lib/workspace-scope'
- import { scopeVaultRoot } from '../lib/vault/vault-paths'
- import { isVaultUnlocked } from '../lib/vault/vault-session'
-@@ -14,6 +16,9 @@ interface ScopeBarProps {
-   rbaseRoots?: string[]
-   rbaseEmbedDisabledRoots?: string[]
-   onSetRBaseEmbedEnabled?: (workspaceRoot: string, enabled: boolean) => void
-+  fsmapRoots?: string[]
-+  fsmapEmbedDisabledRoots?: string[]
-+  onSetFsmapEmbedEnabled?: (workspaceRoot: string, enabled: boolean) => void
- }
- 
- export function ScopeBar({
-@@ -25,6 +30,9 @@ export function ScopeBar({
-   rbaseRoots = [],
-   rbaseEmbedDisabledRoots = [],
-   onSetRBaseEmbedEnabled,
-+  fsmapRoots = [],
-+  fsmapEmbedDisabledRoots = [],
-+  onSetFsmapEmbedEnabled,
- }: ScopeBarProps) {
-   const crumbs = scopeAncestorCrumbs(scopePath, workspaceRootName)
-   const isCompact = variant === 'compact'
-@@ -38,6 +46,12 @@ export function ScopeBar({
-     scopePath.replace(/\\/g, '/') === activeRBaseRoot.replace(/\\/g, '/')
-   const rbaseEmbedDisabled =
-     atRBaseRoot && isRBaseEmbedDisabledForRoot(activeRBaseRoot, rbaseEmbedDisabledRoots)
-+  const activeFsmapRoot = scopeFsmapRoot(scopePath, fsmapRoots)
-+  const atFsmapRoot =
-+    activeFsmapRoot !== null &&
-+    scopePath.replace(/\\/g, '/') === activeFsmapRoot.replace(/\\/g, '/')
-+  const fsmapEmbedDisabled =
-+    atFsmapRoot && isFsmapEmbedDisabledForRoot(activeFsmapRoot, fsmapEmbedDisabledRoots)
- 
-   return (
-     <div
-@@ -82,6 +96,30 @@ export function ScopeBar({
-         )
-       })}
-       <div className="ml-auto flex flex-wrap items-center gap-1">
-+        {atFsmapRoot && onSetFsmapEmbedEnabled && (
-+          <button
-+            type="button"
-+            onClick={() => onSetFsmapEmbedEnabled(activeFsmapRoot!, fsmapEmbedDisabled)}
-+            className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-950 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
-+            title={
-+              fsmapEmbedDisabled
-+                ? 'Eingebetteten Lageplan (fsmap) für diesen Ordner aktivieren'
-+                : 'Statt fsmap die normale Ordneransicht anzeigen'
-+            }
-+          >
-+            {fsmapEmbedDisabled ? (
-+              <>
-+                <Map className="h-3 w-3" />
-+                Lageplan
-+              </>
-+            ) : (
-+              <>
-+                <FolderOpen className="h-3 w-3" />
-+                Ordneransicht
-+              </>
-+            )}
-+          </button>
-+        )}
-         {atRBaseRoot && onSetRBaseEmbedEnabled && (
-           <button
-             type="button"
-diff --git a/src/components/fsmap/FsmapEmbed.tsx b/src/components/fsmap/FsmapEmbed.tsx
-new file mode 100644
-index 00000000..c0a783b2
---- /dev/null
-+++ b/src/components/fsmap/FsmapEmbed.tsx
-@@ -0,0 +1,136 @@
-+import { useCallback, useEffect, useRef, useState } from 'react'
-+import { FolderOpen } from 'lucide-react'
-+import {
-+  FSMAP_MIN_HOST_PROTOCOL_VERSION,
-+  HOST_MUTATED_MESSAGE,
-+  HOST_OPEN_LOC_MESSAGE,
-+  HOST_READY_MESSAGE,
-+  HOST_ROOT_MESSAGE,
-+  buildFsmapEmbedUrl,
-+  fsmapEmbedOrigin,
-+  parseFsmapHostMessage,
-+} from '../../lib/fsmap/fsmap-embed'
-+import { resolveDirectoryHandleAtPath } from '../../lib/r-base/rbase-handle'
-+import type { FileSourceStore } from '../../lib/file-sources'
-+
-+interface FsmapEmbedProps {
-+  workspaceRoot: string
-+  fileSources: Extract<FileSourceStore, { kind: 'handles' }>
-+  locId?: string | null
-+  className?: string
-+  onHostMutated?: () => void
-+  onOpenLoc?: (locId: string) => void
-+  onShowFolderView?: (workspaceRoot: string) => void
-+}
-+
-+export function FsmapEmbed({
-+  workspaceRoot,
-+  fileSources,
-+  locId,
-+  className = '',
-+  onHostMutated,
-+  onOpenLoc,
-+  onShowFolderView,
-+}: FsmapEmbedProps) {
-+  const iframeRef = useRef<HTMLIFrameElement>(null)
-+  const readyRef = useRef(false)
-+  const origin = fsmapEmbedOrigin()
-+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-+  const [error, setError] = useState<string | null>(null)
-+  const onHostMutatedRef = useRef(onHostMutated)
-+  const onOpenLocRef = useRef(onOpenLoc)
-+  onHostMutatedRef.current = onHostMutated
-+  onOpenLocRef.current = onOpenLoc
-+
-+  const sendRoot = useCallback(async () => {
-+    try {
-+      const handle = await resolveDirectoryHandleAtPath(fileSources.root, workspaceRoot)
-+      iframeRef.current?.contentWindow?.postMessage(
-+        {
-+          type: HOST_ROOT_MESSAGE,
-+          rootHandle: handle,
-+          locId: locId ?? null,
-+          hostProtocol: FSMAP_MIN_HOST_PROTOCOL_VERSION,
-+        },
-+        origin,
-+      )
-+      setStatus('ready')
-+      setError(null)
-+    } catch (err) {
-+      setStatus('error')
-+      setError(err instanceof Error ? err.message : 'Workspace-Handle konnte nicht übergeben werden.')
-+    }
-+  }, [fileSources.root, workspaceRoot, locId, origin])
-+
-+  useEffect(() => {
-+    readyRef.current = false
-+    setStatus('loading')
-+    setError(null)
-+  }, [workspaceRoot, locId, origin])
-+
-+  useEffect(() => {
-+    const onMessage = (event: MessageEvent) => {
-+      if (event.origin !== origin) return
-+      const msg = parseFsmapHostMessage(event.data)
-+      if (!msg?.type) return
-+      if (msg.type === HOST_READY_MESSAGE) {
-+        const protocol = typeof msg.hostProtocol === 'number' ? msg.hostProtocol : 0
-+        if (protocol < FSMAP_MIN_HOST_PROTOCOL_VERSION) {
-+          setStatus('error')
-+          setError(`fsmap-Host-Protokoll zu alt (${protocol}).`)
-+          return
-+        }
-+        readyRef.current = true
-+        void sendRoot()
-+        return
-+      }
-+      if (msg.type === HOST_MUTATED_MESSAGE) {
-+        onHostMutatedRef.current?.()
-+        return
-+      }
-+      if (msg.type === HOST_OPEN_LOC_MESSAGE) {
-+        const id = typeof msg.locId === 'string' ? msg.locId.trim() : ''
-+        if (id) onOpenLocRef.current?.(id)
-+      }
-+    }
-+    window.addEventListener('message', onMessage)
-+    return () => window.removeEventListener('message', onMessage)
-+  }, [origin, sendRoot])
-+
-+  const embedUrl = buildFsmapEmbedUrl(locId)
-+
-+  return (
-+    <div className={`flex min-h-0 flex-1 flex-col ${className}`}>
-+      {onShowFolderView && (
-+        <div className="flex shrink-0 items-center justify-end border-b border-zinc-200 bg-zinc-50 px-3 py-1.5 dark:border-zinc-800 dark:bg-zinc-900/50">
-+          <button
-+            type="button"
-+            onClick={() => onShowFolderView(workspaceRoot)}
-+            className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200"
-+          >
-+            <FolderOpen className="h-3 w-3" />
-+            Ordneransicht (Dateien anzeigen)
-+          </button>
-+        </div>
++      {onNewFsmap && (
++        <button
++          type="button"
++          disabled={!canWrite}
++          onClick={onNewFsmap}
++          className={iconBtn}
++          title="Neuen fsmap-Lageplan in diesem Scope anlegen (_map/map.config.json, Ebenen, Kacheln-Ordner)"
++          aria-label="Lageplan (fsmap) anlegen"
++        >
++          <Map className="h-4 w-4 text-emerald-800" />
++        </button>
 +      )}
-+      {status === 'error' && error && (
-+        <p className="shrink-0 border-b border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
-+          {error}
-+        </p>
-+      )}
-+      {status === 'loading' && !error && (
-+        <p className="shrink-0 border-b border-zinc-200 px-3 py-2 text-xs text-zinc-500 dark:border-zinc-800">
-+          Lageplan (fsmap) wird geladen…
-+        </p>
-+      )}
-+      <iframe
-+        ref={iframeRef}
-+        key={embedUrl}
-+        title="fsmap Lageplan"
-+        src={embedUrl}
-+        className="min-h-0 w-full flex-1 border-0 bg-white dark:bg-zinc-950"
-+        allow="clipboard-read; clipboard-write"
-+      />
-+    </div>
-+  )
-+}
-\ No newline at end of file
-diff --git a/src/hooks/useFileIndex.ts b/src/hooks/useFileIndex.ts
-index 7873870c..7cf93677 100644
---- a/src/hooks/useFileIndex.ts
-+++ b/src/hooks/useFileIndex.ts
-@@ -443,6 +443,7 @@ export function useFileIndex() {
-       vaultRoots?: string[],
-       rbaseRoots?: string[],
-       rbaseEmbedDisabledRoots?: string[],
-+      fsmapEmbedDisabledRoots?: string[],
-       onDiskMeta?: FsidxMeta | null,
-     ) => {
-       if (!kind) return
-@@ -457,6 +458,7 @@ export function useFileIndex() {
-         vaultRoots,
-         rbaseRoots,
-         rbaseEmbedDisabledRoots,
-+        fsmapEmbedDisabledRoots,
-       })
-     },
-     [],
-@@ -722,6 +724,7 @@ export function useFileIndex() {
-           mergedVaults,
-           mergedRbase,
-           sourcesWithVaults.rbaseEmbedDisabledRoots,
-+          sourcesWithVaults.fsmapEmbedDisabledRoots,
-           walkResult.meta,
-         )
-         setProgress({
-@@ -771,6 +774,7 @@ export function useFileIndex() {
-         selectedId: string | null
-         rbaseRoots: string[]
-         rbaseEmbedDisabledRoots?: string[]
-+        fsmapEmbedDisabledRoots?: string[]
-       },
-       shouldAbort: () => boolean,
-     ) => {
-@@ -832,6 +836,7 @@ export function useFileIndex() {
-         result.vaultRoots,
-         persistCtx.rbaseRoots,
-         persistCtx.rbaseEmbedDisabledRoots,
-+        persistCtx.fsmapEmbedDisabledRoots,
-         result.meta,
-       )
-       setProgress({
-@@ -953,6 +958,7 @@ export function useFileIndex() {
-               selectedId: ui.selectedId,
-               rbaseRoots: sources.rbaseRoots,
-               rbaseEmbedDisabledRoots: sources.rbaseEmbedDisabledRoots,
-+              fsmapEmbedDisabledRoots: sources.fsmapEmbedDisabledRoots,
-             },
-             () => syncId !== incrementalSyncGen.current,
-           )
-@@ -1056,6 +1062,7 @@ export function useFileIndex() {
-             const sources = {
-               ...fileSourcesFromRootHandle(handle, vaultRoots, rbaseRoots),
-               rbaseEmbedDisabledRoots: session.rbaseEmbedDisabledRoots ?? [],
-+              fsmapEmbedDisabledRoots: session.fsmapEmbedDisabledRoots ?? [],
-             }
- 
-             if (meta && !cancelled) {
-@@ -1092,6 +1099,7 @@ export function useFileIndex() {
-                 vaultRoots,
-                 rbaseRoots,
-                 session.rbaseEmbedDisabledRoots,
-+                session.fsmapEmbedDisabledRoots,
-                 meta,
-               )
-               const sessionUi = {
-@@ -1105,6 +1113,7 @@ export function useFileIndex() {
-                 vaultRoots: string[]
-                 rbaseRoots: string[]
-                 rbaseEmbedDisabledRoots?: string[]
-+                fsmapEmbedDisabledRoots?: string[]
-               }
- 
-               if (shouldResumeIncompleteWalk(meta)) {
-@@ -1162,6 +1171,7 @@ export function useFileIndex() {
-                       selectedId: sessionUi.selectedId,
-                       rbaseRoots,
-                       rbaseEmbedDisabledRoots: session.rbaseEmbedDisabledRoots,
-+                      fsmapEmbedDisabledRoots: session.fsmapEmbedDisabledRoots,
-                     },
-                     () => cancelled || syncId !== incrementalSyncGen.current,
-                   )
-@@ -1222,6 +1232,7 @@ export function useFileIndex() {
-                       vaultRoots,
-                       rbaseRoots,
-                       session.rbaseEmbedDisabledRoots,
-+                      session.fsmapEmbedDisabledRoots,
-                     )
-                     setProgress({ phase: 'ready', scanned: next.entries.length })
-                   } else {
-@@ -1286,6 +1297,7 @@ export function useFileIndex() {
-       const rbaseRoots =
-         fileSources?.kind === 'handles' ? fileSources.rbaseRoots : undefined
-       const rbaseEmbedDisabledRoots = fileSources?.rbaseEmbedDisabledRoots
-+      const fsmapEmbedDisabledRoots = fileSources?.fsmapEmbedDisabledRoots
-       persistNow(
-         manifest,
-         sourceKind,
-@@ -1294,6 +1306,7 @@ export function useFileIndex() {
-         vaultRoots,
-         rbaseRoots,
-         rbaseEmbedDisabledRoots,
-+        fsmapEmbedDisabledRoots,
-         lastMetaRef.current,
-       )
-     }, 400)
-@@ -1639,10 +1652,12 @@ export function useFileIndex() {
-       const handleSources = {
-         ...fileSourcesFromRootHandle(handle, vaultRoots, rbaseRoots),
-         rbaseEmbedDisabledRoots: session?.rbaseEmbedDisabledRoots ?? [],
-+        fsmapEmbedDisabledRoots: session?.fsmapEmbedDisabledRoots ?? [],
-       } as Extract<FileSourceStore, { kind: 'handles' }> & {
-         vaultRoots: string[]
-         rbaseRoots: string[]
-         rbaseEmbedDisabledRoots?: string[]
-+        fsmapEmbedDisabledRoots?: string[]
-       }
-       const ui = {
-         currentPath: session?.currentPath ?? currentPath,
-@@ -1700,6 +1715,7 @@ export function useFileIndex() {
-               vaultRoots,
-               rbaseRoots,
-               session?.rbaseEmbedDisabledRoots,
-+              session?.fsmapEmbedDisabledRoots,
-             )
-           }
-           setProgress({
-diff --git a/src/lib/file-sources.ts b/src/lib/file-sources.ts
-index 55be8ebc..22575262 100644
---- a/src/lib/file-sources.ts
-+++ b/src/lib/file-sources.ts
-@@ -21,6 +21,8 @@ export type FileSourceStore =
-       rbaseRoots?: string[]
-       /** R-Base-Stämme, für die die eingebettete Oberfläche im Scope aus bleibt. */
-       rbaseEmbedDisabledRoots?: string[]
-+      /** fsmap-Stämme, für die die eingebettete Karte im Scope aus bleibt. */
-+      fsmapEmbedDisabledRoots?: string[]
-     }
-   | {
-       kind: 'files'
-@@ -29,6 +31,7 @@ export type FileSourceStore =
-       vaultRoots?: string[]
-       rbaseRoots?: string[]
-       rbaseEmbedDisabledRoots?: string[]
-+      fsmapEmbedDisabledRoots?: string[]
-     }
- 
- export type ReadTextFromStoreOptions = {
-diff --git a/src/lib/fsmap/fsmap-embed-prefs.ts b/src/lib/fsmap/fsmap-embed-prefs.ts
+       {pluginCreateActions.map((action) => {
+         const Icon = action.icon
+         return (
+diff --git a/src/lib/fsmap/create-fsmap-workspace.test.ts b/src/lib/fsmap/create-fsmap-workspace.test.ts
 new file mode 100644
-index 00000000..353809da
+index 00000000..a9778c6b
 --- /dev/null
-+++ b/src/lib/fsmap/fsmap-embed-prefs.ts
-@@ -0,0 +1,27 @@
-+/** Wie r-base: Stämme, für die die eingebettete fsmap-Oberfläche aus bleibt. */
-+export type FsmapEmbedDisabledRoots = readonly string[]
-+
-+export function normFsmapEmbedRoot(path: string): string {
-+  return path.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
-+}
-+
-+export function isFsmapEmbedDisabledForRoot(
-+  workspaceRoot: string,
-+  disabledRoots: FsmapEmbedDisabledRoots | undefined,
-+): boolean {
-+  if (!disabledRoots?.length) return false
-+  const norm = normFsmapEmbedRoot(workspaceRoot)
-+  return disabledRoots.some((r) => normFsmapEmbedRoot(r) === norm)
-+}
-+
-+export function toggleFsmapEmbedDisabled(
-+  disabledRoots: FsmapEmbedDisabledRoots | undefined,
-+  workspaceRoot: string,
-+  disabled: boolean,
-+): string[] {
-+  const norm = normFsmapEmbedRoot(workspaceRoot)
-+  const set = new Set((disabledRoots ?? []).map(normFsmapEmbedRoot))
-+  if (disabled) set.add(norm)
-+  else set.delete(norm)
-+  return [...set]
-+}
-\ No newline at end of file
-diff --git a/src/lib/fsmap/fsmap-embed.ts b/src/lib/fsmap/fsmap-embed.ts
-new file mode 100644
-index 00000000..a9f1db8a
---- /dev/null
-+++ b/src/lib/fsmap/fsmap-embed.ts
-@@ -0,0 +1,33 @@
-+export const FSMAP_EMBED_ORIGIN =
-+  (import.meta.env.VITE_FSMAP_EMBED_ORIGIN as string | undefined)?.replace(/\/$/, '') ??
-+  'https://abx-git.github.io/fsmap'
-+
-+export const HOST_ROOT_MESSAGE = 'fsmap/host-root'
-+export const HOST_READY_MESSAGE = 'fsmap/host-ready'
-+export const HOST_MUTATED_MESSAGE = 'fsmap/host-mutated'
-+export const HOST_OPEN_LOC_MESSAGE = 'fsmap/open-loc'
-+
-+export const FSMAP_MIN_HOST_PROTOCOL_VERSION = 1
-+
-+export function fsmapEmbedOrigin(): string {
-+  try {
-+    return new URL(FSMAP_EMBED_ORIGIN).origin
-+  } catch {
-+    return FSMAP_EMBED_ORIGIN
-+  }
-+}
-+
-+export function buildFsmapEmbedUrl(locId?: string | null): string {
-+  const params = new URLSearchParams({ embed: '1' })
-+  if (typeof window !== 'undefined') {
-+    params.set('parentOrigin', window.location.origin)
-+  }
-+  if (locId?.trim()) params.set('locId', locId.trim())
-+  const base = FSMAP_EMBED_ORIGIN.endsWith('/') ? FSMAP_EMBED_ORIGIN : `${FSMAP_EMBED_ORIGIN}/`
-+  return `${base}embed.html?${params.toString()}`
-+}
-+
-+export function parseFsmapHostMessage(data: unknown): Record<string, unknown> | null {
-+  if (!data || typeof data !== 'object') return null
-+  return data as Record<string, unknown>
-+}
-\ No newline at end of file
-diff --git a/src/lib/fsmap/fsmap-paths.test.ts b/src/lib/fsmap/fsmap-paths.test.ts
-new file mode 100644
-index 00000000..a47002ff
---- /dev/null
-+++ b/src/lib/fsmap/fsmap-paths.test.ts
-@@ -0,0 +1,24 @@
++++ b/src/lib/fsmap/create-fsmap-workspace.test.ts
+@@ -0,0 +1,25 @@
 +import { describe, expect, it } from 'vitest'
 +import {
-+  inferFsmapRootsFromMarkerEntries,
-+  isFsmapMapConfigPath,
-+  scopeFsmapRoot,
-+} from './fsmap-paths'
++  defaultMapConfigJsonText,
++  defaultEmptyFeatureCollectionText,
++} from './create-fsmap-workspace'
++import { mapConfigPathForScope } from './fsmap-paths'
 +
-+describe('fsmap-paths', () => {
-+  it('erkennt _map/map.config.json', () => {
-+    expect(isFsmapMapConfigPath('_map/map.config.json')).toBe(true)
-+    expect(inferFsmapRootsFromMarkerEntries(['_map/map.config.json'])).toEqual([''])
++describe('create-fsmap-workspace', () => {
++  it('mapConfigPathForScope', () => {
++    expect(mapConfigPathForScope('')).toBe('_map/map.config.json')
++    expect(mapConfigPathForScope('flugplatz')).toBe('flugplatz/_map/map.config.json')
 +  })
 +
-+  it('erkennt verschachtelte Karten-Workspaces', () => {
-+    expect(inferFsmapRootsFromMarkerEntries(['flugplatz/_map/map.config.json'])).toEqual([
-+      'flugplatz',
-+    ])
++  it('defaultMapConfigJsonText Simple', () => {
++    const json = JSON.parse(defaultMapConfigJsonText({ title: 'Test', crs: 'Simple' }))
++    expect(json.crs).toBe('Simple')
++    expect(json.layers[0].file).toBe('layers/objekte.geojson')
 +  })
 +
-+  it('scopeFsmapRoot wie R-Base', () => {
-+    expect(scopeFsmapRoot('', [''])).toBe('')
-+    expect(scopeFsmapRoot('flugplatz/SPL-A04', ['flugplatz'])).toBe('flugplatz')
++  it('empty GeoJSON', () => {
++    const fc = JSON.parse(defaultEmptyFeatureCollectionText())
++    expect(fc.type).toBe('FeatureCollection')
++    expect(fc.features).toEqual([])
 +  })
 +})
 \ No newline at end of file
-diff --git a/src/lib/fsmap/fsmap-paths.ts b/src/lib/fsmap/fsmap-paths.ts
+diff --git a/src/lib/fsmap/create-fsmap-workspace.ts b/src/lib/fsmap/create-fsmap-workspace.ts
 new file mode 100644
-index 00000000..d51bdc22
+index 00000000..94716868
 --- /dev/null
-+++ b/src/lib/fsmap/fsmap-paths.ts
-@@ -0,0 +1,67 @@
-+export const FSMAP_CONFIG_FILENAME = 'fsmap.config.json'
-+export const FSMAP_MAP_DIR_DEFAULT = '_map'
-+export const FSMAP_MAP_CONFIG_FILENAME = 'map.config.json'
-+
-+/** z. B. `_map/map.config.json` */
-+export function isFsmapMapConfigPath(path: string): boolean {
-+  const norm = path.replace(/\\/g, '/')
-+  return norm.endsWith(`/${FSMAP_MAP_CONFIG_FILENAME}`) && norm.includes('/')
-+}
-+
-+/** Workspace-Stamm, der die Kartenkonfiguration enthält. */
-+export function fsmapRootFromMapConfigPath(path: string): string {
-+  const norm = path.replace(/\\/g, '/')
-+  const idx = norm.indexOf(`/${FSMAP_MAP_CONFIG_FILENAME}`)
-+  if (idx < 0) return ''
-+  const mapDir = norm.slice(0, idx)
-+  const slash = mapDir.lastIndexOf('/')
-+  return slash < 0 ? '' : mapDir.slice(0, slash)
-+}
-+
-+export function isFsmapConfigMarkerPath(path: string): boolean {
-+  const norm = path.replace(/\\/g, '/')
-+  return norm === FSMAP_CONFIG_FILENAME || norm.endsWith(`/${FSMAP_CONFIG_FILENAME}`)
-+}
-+
-+export function fsmapRootFromConfigMarkerPath(path: string): string {
-+  const norm = path.replace(/\\/g, '/')
-+  const slash = norm.lastIndexOf('/')
-+  return slash < 0 ? '' : norm.slice(0, slash)
-+}
-+
-+export function inferFsmapRootsFromMarkerEntries(entryPaths: readonly string[]): string[] {
-+  const roots = new Set<string>()
-+  for (const raw of entryPaths) {
-+    const path = raw.replace(/\\/g, '/')
-+    if (isFsmapMapConfigPath(path)) {
-+      roots.add(fsmapRootFromMapConfigPath(path))
-+      continue
-+    }
-+    if (isFsmapConfigMarkerPath(path)) {
-+      roots.add(fsmapRootFromConfigMarkerPath(path))
-+    }
-+  }
-+  return [...roots]
-+}
-+
-+export function mergeFsmapRootLists(
-+  persisted: string[] | undefined,
-+  inferred: string[],
-+): string[] {
-+  const set = new Set<string>()
-+  for (const r of persisted ?? []) set.add(r.replace(/\\/g, '/'))
-+  for (const r of inferred) set.add(r)
-+  return [...set]
-+}
-+
-+export function scopeFsmapRoot(scopePath: string, fsmapRoots: readonly string[]): string | null {
-+  if (fsmapRoots.includes('')) return ''
-+  const norm = scopePath.replace(/\\/g, '/')
-+  let best: string | null = null
-+  for (const root of fsmapRoots) {
-+    if (norm === root || norm.startsWith(`${root}/`)) {
-+      if (!best || root.length > best.length) best = root
-+    }
-+  }
-+  return best
-+}
-\ No newline at end of file
-diff --git a/src/lib/workspace-persist.ts b/src/lib/workspace-persist.ts
-index b80b4fd8..e05fb503 100644
---- a/src/lib/workspace-persist.ts
-+++ b/src/lib/workspace-persist.ts
-@@ -26,6 +26,8 @@ export interface PersistedWorkspaceSession {
-   rbaseRoots?: string[]
-   /** R-Base-Stämme ohne automatische Einbettung der R-Base-Oberfläche im Scope. */
-   rbaseEmbedDisabledRoots?: string[]
-+  /** fsmap-Stämme ohne automatische Einbettung der Lageplan-Oberfläche im Scope. */
-+  fsmapEmbedDisabledRoots?: string[]
- }
- 
- function openDb(): Promise<IDBDatabase> {
-diff --git a/src/lib/workspace-special-roots.ts b/src/lib/workspace-special-roots.ts
-index 7db378fd..ba838de5 100644
---- a/src/lib/workspace-special-roots.ts
-+++ b/src/lib/workspace-special-roots.ts
-@@ -1,3 +1,7 @@
++++ b/src/lib/fsmap/create-fsmap-workspace.ts
+@@ -0,0 +1,96 @@
++import type { RawFileRow } from '../build-manifest'
++import type { FileSourceStore } from '../file-sources'
++import { writeTextToStore } from '../file-sources'
++import { createDirectoryInScope } from '../create-workspace'
 +import {
-+  inferFsmapRootsFromMarkerEntries,
-+  mergeFsmapRootLists,
-+} from './fsmap/fsmap-paths'
- import {
-   inferRBaseRootsFromMarkerEntries,
-   mergeRBaseRootLists,
-@@ -7,9 +11,10 @@ import { inferVaultRootsFromMarkerEntries, mergeVaultRootLists } from './vault/v
- export type WorkspaceSpecialRootsInput = {
-   vaultRoots?: string[]
-   rbaseRoots?: string[]
-+  fsmapRoots?: string[]
- }
- 
--/** Vault / R-Base roots merged from store and manifest marker paths (icons work after reload). */
-+/** Vault / R-Base / fsmap roots merged from store and manifest marker paths (icons work after reload). */
- export function mergeWorkspaceSpecialRoots(
-   entryPaths: readonly string[],
-   fromStore?: WorkspaceSpecialRootsInput,
-@@ -23,5 +28,9 @@ export function mergeWorkspaceSpecialRoots(
-       fromStore?.rbaseRoots,
-       inferRBaseRootsFromMarkerEntries(entryPaths),
-     ),
-+    fsmapRoots: mergeFsmapRootLists(
-+      fromStore?.fsmapRoots,
-+      inferFsmapRootsFromMarkerEntries(entryPaths),
-+    ),
-   }
- }
++  FSMAP_MAP_DIR_DEFAULT,
++  fsmapRootFromMapConfigPath,
++  mapConfigPathForScope,
++} from './fsmap-paths'
++
++export type FsmapCrsChoice = 'Simple' | 'EPSG3857'
++
++export function defaultEmptyFeatureCollectionText(): string {
++  return `${JSON.stringify({ type: 'FeatureCollection', features: [] }, null, 2)}\n`
++}
++
++export function defaultMapConfigJsonText(options: {
++  title: string
++  crs: FsmapCrsChoice
++}): string {
++  const title = options.title.trim() || 'Neuer Lageplan'
++  const simple = options.crs === 'Simple'
++  const doc = {
++    version: 1,
++    title,
++    crs: options.crs,
++    center: simple ? [0, 0] : [53.6, 10.0],
++    initialZoom: simple ? 0 : 17,
++    minZoom: simple ? -2 : 16,
++    maxNativeZoom: simple ? 4 : 19,
++    maxZoom: simple ? 8 : 25,
++    tileFormat: 'png',
++    layers: [
++      {
++        id: 'objekte',
++        label: 'Objekte',
++        file: 'layers/objekte.geojson',
++        type: 'polygon',
++        visible: true,
++      },
++    ],
++  }
++  return `${JSON.stringify(doc, null, 2)}\n`
++}
++
++/** Legt `_map/`, `layers/`, `tiles/`, `map.config.json` und eine leere GeoJSON-Ebene an. */
++export async function createFsmapWorkspaceAtScope(
++  store: FileSourceStore,
++  scopePath: string,
++  options: {
++    title: string
++    crs: FsmapCrsChoice
++    mapDir?: string
++  },
++): Promise<{ rows: RawFileRow[]; fsmapRoot: string; mapConfigPath: string }> {
++  const mapDir = (options.mapDir ?? FSMAP_MAP_DIR_DEFAULT).replace(/^\/+|\/+$/g, '')
++  const normScope = scopePath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '')
++  const mapConfigPath = mapConfigPathForScope(normScope, mapDir)
++  const fsmapRoot = fsmapRootFromMapConfigPath(mapConfigPath)
++  const mapBase = fsmapRoot ? `${fsmapRoot}/${mapDir}` : mapDir
++
++  const rows: RawFileRow[] = []
++
++  const { row: mapDirRow } = await createDirectoryInScope(store, normScope, mapDir)
++  rows.push(mapDirRow)
++  const { row: layersDirRow } = await createDirectoryInScope(store, mapBase, 'layers')
++  rows.push(layersDirRow)
++  const { row: tilesDirRow } = await createDirectoryInScope(store, mapBase, 'tiles')
++  rows.push(tilesDirRow)
++
++  const configText = defaultMapConfigJsonText({
++    title: options.title,
++    crs: options.crs,
++  })
++  await writeTextToStore(store, mapConfigPath, configText)
++  rows.push({
++    relativePath: mapConfigPath,
++    name: 'map.config.json',
++    kind: 'file',
++    size: new Blob([configText]).size,
++    lastModified: Date.now(),
++  })
++
++  const layerPath = `${mapBase}/layers/objekte.geojson`
++  const geoText = defaultEmptyFeatureCollectionText()
++  await writeTextToStore(store, layerPath, geoText)
++  rows.push({
++    relativePath: layerPath,
++    name: 'objekte.geojson',
++    kind: 'file',
++    size: new Blob([geoText]).size,
++    lastModified: Date.now(),
++  })
++
++  return { rows, fsmapRoot, mapConfigPath }
++}
 \ No newline at end of file
+diff --git a/src/lib/fsmap/fsmap-paths.ts b/src/lib/fsmap/fsmap-paths.ts
+index d51bdc22..e8225759 100644
+--- a/src/lib/fsmap/fsmap-paths.ts
++++ b/src/lib/fsmap/fsmap-paths.ts
+@@ -2,6 +2,14 @@ export const FSMAP_CONFIG_FILENAME = 'fsmap.config.json'
+ export const FSMAP_MAP_DIR_DEFAULT = '_map'
+ export const FSMAP_MAP_CONFIG_FILENAME = 'map.config.json'
+ 
++/** Relativer Pfad zu `map.config.json` unter dem gewählten Scope. */
++export function mapConfigPathForScope(scopePath: string, mapDir = FSMAP_MAP_DIR_DEFAULT): string {
++  const norm = scopePath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '')
++  const base = mapDir.replace(/^\/+|\/+$/g, '')
++  const tail = `${base}/${FSMAP_MAP_CONFIG_FILENAME}`
++  return norm ? `${norm}/${tail}` : tail
++}
++
+ /** z. B. `_map/map.config.json` */
+ export function isFsmapMapConfigPath(path: string): boolean {
+   const norm = path.replace(/\\/g, '/')
 -- 
 2.43.0
 

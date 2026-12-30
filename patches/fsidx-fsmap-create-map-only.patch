@@ -1,0 +1,331 @@
+From 17b41e8b23f18d99ee0b2efe49f62696da91bdc1 Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Wed, 30 Dec 2026 08:28:49 +0000
+Subject: [PATCH] Add fsmap map creation from Anlegen toolbar
+
+Scaffold _map/map.config.json, empty GeoJSON layer, and tiles folder from
+the current scope with Simple or EPSG3857 defaults, then navigate to the map.
+---
+ README.md                                    |  1 +
+ src/App.tsx                                  | 43 ++++++++-
+ src/components/FileBrowser.tsx               |  3 +
+ src/components/ScopeCreateActions.tsx        | 15 +++
+ src/lib/fsmap/create-fsmap-workspace.test.ts | 25 +++++
+ src/lib/fsmap/create-fsmap-workspace.ts      | 96 ++++++++++++++++++++
+ src/lib/fsmap/fsmap-paths.ts                 |  8 ++
+ 7 files changed, 190 insertions(+), 1 deletion(-)
+ create mode 100644 src/lib/fsmap/create-fsmap-workspace.test.ts
+ create mode 100644 src/lib/fsmap/create-fsmap-workspace.ts
+
+diff --git a/README.md b/README.md
+index f81cc10a..6c1f0573 100644
+--- a/README.md
++++ b/README.md
+@@ -87,6 +87,7 @@ projekt/phase/
+ 
+ - **[fsmap](https://github.com/abx-git/fsmap)** — serverloser Lageplan mit lokalen XYZ-Kacheln, GeoJSON und r-base-Kopplung per `locId`.
+ - **Erkennung:** Liegt `_map/map.config.json` oder `fsmap.config.json` im indexierten Baum, gilt der übergeordnete Ordner als **Karten-Workspace**. Im Scope **genau auf diesen Stamm** ersetzt fsidx die Dateiliste durch die **eingebettete fsmap-Oberfläche** (Iframe, Workspace-`FileSystemDirectoryHandle` per Host-Protokoll v1, Nachrichten `fsmap/host-*`). Hat derselbe Stamm auch R-Base, hat **fsmap Vorrang** vor der R-Base-Einbettung.
++- **Anlegen:** Toolbar „Anlegen“ → **Lageplan** (Karten-Symbol) im gewünschten Scope — legt `_map/map.config.json`, leere Ebene `layers/objekte.geojson`, Ordner `tiles/` und (bei Simple) eine Pixel-Karte ohne Kacheln an; bei **EPSG3857** kannst du danach XYZ-Kacheln unter `_map/tiles/{z}/{x}/{y}.png` ablegen.
+ - Klicks auf Kartenobjekte können per `fsmap/open-loc` den Scope auf den Datensatz-Ordner setzen; Änderungen in fsmap/r-base lösen wie bei R-Base eine verzögerte Scope-Aktualisierung aus.
+ - Env: `VITE_FSMAP_EMBED_ORIGIN` (Default `https://abx-git.github.io/fsmap`) — Basis-URL für `embed.html`.
+ 
+diff --git a/src/App.tsx b/src/App.tsx
+index 85b258a3..244121d9 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -148,7 +148,8 @@ import {
+   isFsmapEmbedDisabledForRoot,
+   toggleFsmapEmbedDisabled,
+ } from './lib/fsmap/fsmap-embed-prefs'
+-import { scopeFsmapRoot } from './lib/fsmap/fsmap-paths'
++import { createFsmapWorkspaceAtScope } from './lib/fsmap/create-fsmap-workspace'
++import { mapConfigPathForScope, scopeFsmapRoot } from './lib/fsmap/fsmap-paths'
+ import {
+   isRBaseEmbedDisabledForRoot,
+   toggleRBaseEmbedDisabled,
+@@ -1703,6 +1704,45 @@ function App() {
+     ],
+   )
+ 
++  const handleNewFsmap = useCallback(
++    async (parentPath: string) => {
++      if (!fileSources || !canWrite || !manifest) {
++        window.alert('Lageplan anlegen: Chrome/Edge mit Schreibzugriff.')
++        return
++      }
++      const norm = parentPath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '')
++      const mapConfigPath = mapConfigPathForScope(norm)
++      if (manifest.entries.some((e) => e.path === mapConfigPath)) {
++        window.alert(`In diesem Scope existiert bereits „${mapConfigPath}“.`)
++        return
++      }
++      const title = window.prompt('Titel des Lageplans:', norm ? norm.split('/').pop() : 'Lageplan')
++      if (title === null || !title.trim()) return
++      const useSimple = window.confirm(
++        'Einstieg mit „Simple“-Koordinaten (Pixel-Karte, ohne Georeferenz und ohne XYZ-Kacheln)?\n\nOK = Simple\nAbbrechen = EPSG3857 (für echte Kacheln / GPS)',
++      )
++      const crs = useSimple ? 'Simple' : 'EPSG3857'
++      if (
++        !window.confirm(
++          `Lageplan in „${norm || 'Workspace-Stamm'}“ anlegen?\n\nEs werden angelegt:\n• _map/map.config.json\n• _map/layers/objekte.geojson (leer)\n• _map/tiles/ (Ordner für Kacheln)\n\nIm Scope auf diesen Ordner öffnet sich die fsmap-Karte.`,
++        )
++      ) {
++        return
++      }
++      try {
++        const { rows, fsmapRoot } = await createFsmapWorkspaceAtScope(fileSources, norm, {
++          title: title.trim(),
++          crs,
++        })
++        for (const row of rows) registerSidecarFile(row)
++        navigateToPath(fsmapRoot, null)
++      } catch (err) {
++        window.alert(err instanceof Error ? err.message : 'Lageplan konnte nicht angelegt werden.')
++      }
++    },
++    [fileSources, canWrite, manifest, registerSidecarFile, navigateToPath],
++  )
++
+   const handleNewRBase = useCallback(
+     async (parentPath: string) => {
+       if (!fileSources || !canWrite || !manifest) {
+@@ -2883,6 +2923,7 @@ function App() {
+       onNewE2Board={() => void handleNewE2Board(currentPath)}
+       onNewEt2Board={() => void handleNewEt2Board(currentPath)}
+       onNewRBase={() => void handleNewRBase(currentPath)}
++      onNewFsmap={() => void handleNewFsmap(currentPath)}
+       pluginCreateActions={pluginCreateActions}
+       onUploadFiles={(files) => void handleUploadFilesToScope(currentPath, files)}
+       vaultRoots={workspaceSpecialRoots.vaultRoots}
+diff --git a/src/components/FileBrowser.tsx b/src/components/FileBrowser.tsx
+index 563ad188..86ff4ff9 100644
+--- a/src/components/FileBrowser.tsx
++++ b/src/components/FileBrowser.tsx
+@@ -68,6 +68,7 @@ interface FileBrowserProps {
+   onNewE2Board?: () => void
+   onNewEt2Board?: () => void
+   onNewRBase?: () => void
++  onNewFsmap?: () => void
+   pluginCreateActions?: PluginCreateAction[]
+   onNewVaultFolder?: () => void
+   vaultRoots?: string[]
+@@ -122,6 +123,7 @@ export function FileBrowser({
+   onNewE2Board,
+   onNewEt2Board,
+   onNewRBase,
++  onNewFsmap,
+   pluginCreateActions,
+   onNewVaultFolder,
+   vaultRoots = [],
+@@ -451,6 +453,7 @@ export function FileBrowser({
+             onNewE2Board={onNewE2Board}
+             onNewEt2Board={onNewEt2Board}
+             onNewRBase={onNewRBase}
++            onNewFsmap={onNewFsmap}
+             pluginCreateActions={pluginCreateActions}
+             onNewVaultFolder={onNewVaultFolder}
+           />
+diff --git a/src/components/ScopeCreateActions.tsx b/src/components/ScopeCreateActions.tsx
+index 063f0587..9e693653 100644
+--- a/src/components/ScopeCreateActions.tsx
++++ b/src/components/ScopeCreateActions.tsx
+@@ -6,6 +6,7 @@ import {
+   Table2,
+   LayoutGrid,
+   Link2,
++  Map,
+   PenLine,
+   Shield,
+ } from 'lucide-react'
+@@ -32,6 +33,7 @@ interface ScopeCreateActionsProps {
+   onNewEt2Board?: () => void
+   onNewVaultFolder?: () => void
+   onNewRBase?: () => void
++  onNewFsmap?: () => void
+   pluginCreateActions?: PluginCreateAction[]
+   compact?: boolean
+   /** Optional extra chips after Markdown (e.g. header “Neue Aufgaben-Datei”). */
+@@ -50,6 +52,7 @@ export function ScopeCreateActions({
+   onNewEt2Board,
+   onNewVaultFolder,
+   onNewRBase,
++  onNewFsmap,
+   pluginCreateActions = [],
+   compact,
+   extra,
+@@ -132,6 +135,18 @@ export function ScopeCreateActions({
+           <Database className="h-4 w-4" />
+         </button>
+       )}
++      {onNewFsmap && (
++        <button
++          type="button"
++          disabled={!canWrite}
++          onClick={onNewFsmap}
++          className={iconBtn}
++          title="Neuen fsmap-Lageplan in diesem Scope anlegen (_map/map.config.json, Ebenen, Kacheln-Ordner)"
++          aria-label="Lageplan (fsmap) anlegen"
++        >
++          <Map className="h-4 w-4 text-emerald-800" />
++        </button>
++      )}
+       {pluginCreateActions.map((action) => {
+         const Icon = action.icon
+         return (
+diff --git a/src/lib/fsmap/create-fsmap-workspace.test.ts b/src/lib/fsmap/create-fsmap-workspace.test.ts
+new file mode 100644
+index 00000000..a9778c6b
+--- /dev/null
++++ b/src/lib/fsmap/create-fsmap-workspace.test.ts
+@@ -0,0 +1,25 @@
++import { describe, expect, it } from 'vitest'
++import {
++  defaultMapConfigJsonText,
++  defaultEmptyFeatureCollectionText,
++} from './create-fsmap-workspace'
++import { mapConfigPathForScope } from './fsmap-paths'
++
++describe('create-fsmap-workspace', () => {
++  it('mapConfigPathForScope', () => {
++    expect(mapConfigPathForScope('')).toBe('_map/map.config.json')
++    expect(mapConfigPathForScope('flugplatz')).toBe('flugplatz/_map/map.config.json')
++  })
++
++  it('defaultMapConfigJsonText Simple', () => {
++    const json = JSON.parse(defaultMapConfigJsonText({ title: 'Test', crs: 'Simple' }))
++    expect(json.crs).toBe('Simple')
++    expect(json.layers[0].file).toBe('layers/objekte.geojson')
++  })
++
++  it('empty GeoJSON', () => {
++    const fc = JSON.parse(defaultEmptyFeatureCollectionText())
++    expect(fc.type).toBe('FeatureCollection')
++    expect(fc.features).toEqual([])
++  })
++})
+\ No newline at end of file
+diff --git a/src/lib/fsmap/create-fsmap-workspace.ts b/src/lib/fsmap/create-fsmap-workspace.ts
+new file mode 100644
+index 00000000..94716868
+--- /dev/null
++++ b/src/lib/fsmap/create-fsmap-workspace.ts
+@@ -0,0 +1,96 @@
++import type { RawFileRow } from '../build-manifest'
++import type { FileSourceStore } from '../file-sources'
++import { writeTextToStore } from '../file-sources'
++import { createDirectoryInScope } from '../create-workspace'
++import {
++  FSMAP_MAP_DIR_DEFAULT,
++  fsmapRootFromMapConfigPath,
++  mapConfigPathForScope,
++} from './fsmap-paths'
++
++export type FsmapCrsChoice = 'Simple' | 'EPSG3857'
++
++export function defaultEmptyFeatureCollectionText(): string {
++  return `${JSON.stringify({ type: 'FeatureCollection', features: [] }, null, 2)}\n`
++}
++
++export function defaultMapConfigJsonText(options: {
++  title: string
++  crs: FsmapCrsChoice
++}): string {
++  const title = options.title.trim() || 'Neuer Lageplan'
++  const simple = options.crs === 'Simple'
++  const doc = {
++    version: 1,
++    title,
++    crs: options.crs,
++    center: simple ? [0, 0] : [53.6, 10.0],
++    initialZoom: simple ? 0 : 17,
++    minZoom: simple ? -2 : 16,
++    maxNativeZoom: simple ? 4 : 19,
++    maxZoom: simple ? 8 : 25,
++    tileFormat: 'png',
++    layers: [
++      {
++        id: 'objekte',
++        label: 'Objekte',
++        file: 'layers/objekte.geojson',
++        type: 'polygon',
++        visible: true,
++      },
++    ],
++  }
++  return `${JSON.stringify(doc, null, 2)}\n`
++}
++
++/** Legt `_map/`, `layers/`, `tiles/`, `map.config.json` und eine leere GeoJSON-Ebene an. */
++export async function createFsmapWorkspaceAtScope(
++  store: FileSourceStore,
++  scopePath: string,
++  options: {
++    title: string
++    crs: FsmapCrsChoice
++    mapDir?: string
++  },
++): Promise<{ rows: RawFileRow[]; fsmapRoot: string; mapConfigPath: string }> {
++  const mapDir = (options.mapDir ?? FSMAP_MAP_DIR_DEFAULT).replace(/^\/+|\/+$/g, '')
++  const normScope = scopePath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '')
++  const mapConfigPath = mapConfigPathForScope(normScope, mapDir)
++  const fsmapRoot = fsmapRootFromMapConfigPath(mapConfigPath)
++  const mapBase = fsmapRoot ? `${fsmapRoot}/${mapDir}` : mapDir
++
++  const rows: RawFileRow[] = []
++
++  const { row: mapDirRow } = await createDirectoryInScope(store, normScope, mapDir)
++  rows.push(mapDirRow)
++  const { row: layersDirRow } = await createDirectoryInScope(store, mapBase, 'layers')
++  rows.push(layersDirRow)
++  const { row: tilesDirRow } = await createDirectoryInScope(store, mapBase, 'tiles')
++  rows.push(tilesDirRow)
++
++  const configText = defaultMapConfigJsonText({
++    title: options.title,
++    crs: options.crs,
++  })
++  await writeTextToStore(store, mapConfigPath, configText)
++  rows.push({
++    relativePath: mapConfigPath,
++    name: 'map.config.json',
++    kind: 'file',
++    size: new Blob([configText]).size,
++    lastModified: Date.now(),
++  })
++
++  const layerPath = `${mapBase}/layers/objekte.geojson`
++  const geoText = defaultEmptyFeatureCollectionText()
++  await writeTextToStore(store, layerPath, geoText)
++  rows.push({
++    relativePath: layerPath,
++    name: 'objekte.geojson',
++    kind: 'file',
++    size: new Blob([geoText]).size,
++    lastModified: Date.now(),
++  })
++
++  return { rows, fsmapRoot, mapConfigPath }
++}
+\ No newline at end of file
+diff --git a/src/lib/fsmap/fsmap-paths.ts b/src/lib/fsmap/fsmap-paths.ts
+index d51bdc22..e8225759 100644
+--- a/src/lib/fsmap/fsmap-paths.ts
++++ b/src/lib/fsmap/fsmap-paths.ts
+@@ -2,6 +2,14 @@ export const FSMAP_CONFIG_FILENAME = 'fsmap.config.json'
+ export const FSMAP_MAP_DIR_DEFAULT = '_map'
+ export const FSMAP_MAP_CONFIG_FILENAME = 'map.config.json'
+ 
++/** Relativer Pfad zu `map.config.json` unter dem gewählten Scope. */
++export function mapConfigPathForScope(scopePath: string, mapDir = FSMAP_MAP_DIR_DEFAULT): string {
++  const norm = scopePath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '')
++  const base = mapDir.replace(/^\/+|\/+$/g, '')
++  const tail = `${base}/${FSMAP_MAP_CONFIG_FILENAME}`
++  return norm ? `${norm}/${tail}` : tail
++}
++
+ /** z. B. `_map/map.config.json` */
+ export function isFsmapMapConfigPath(path: string): boolean {
+   const norm = path.replace(/\\/g, '/')
+-- 
+2.43.0
+
