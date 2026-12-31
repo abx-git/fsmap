@@ -179,6 +179,12 @@ export default function App() {
     try {
       const handle = await pickWorkspaceDirectory()
       if (!handle) return
+      const withPerm = handle as FileSystemDirectoryHandle & {
+        requestPermission?: (d: { mode: 'readwrite' }) => Promise<PermissionState>
+      }
+      if (withPerm.requestPermission) {
+        await withPerm.requestPermission({ mode: 'readwrite' })
+      }
       await persistRootHandle(handle)
       await openWorkspace(workspaceFromHandle(handle))
     } catch (err) {
