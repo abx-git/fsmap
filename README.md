@@ -83,9 +83,9 @@ BASE_PATH=/fsmap/ npm run build
 
    Alternativ: Code aus dem Cursor-Origin-Spiegel `kalibuhr/fsmap` klonen und wie oben auf `github` pushen.
 
-2. Im GitHub-Repo unter **Settings → Pages** die Quelle **GitHub Actions** wählen.
+2. Einmalig unter **Settings → Pages** die Quelle **Deploy from a branch** → Branch **`gh-pages`** / **`/(root)`** wählen (gleiches Muster wie [abx-git/fsidx](https://github.com/abx-git/fsidx)).
 
-3. Der Push auf `main` startet [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (Build mit `BASE_PATH=/fsmap/`, Tests, Upload, Deploy).
+3. Jeder Push auf `main` startet [`.github/workflows/pages.yml`](.github/workflows/pages.yml): Build mit `BASE_PATH=/fsmap/`, Tests, Publish auf `gh-pages` per Action.
 
 Embed für fsidx: `embed.html?embed=1&parentOrigin=…` oder dieselbe Query an `index.html`.
 
