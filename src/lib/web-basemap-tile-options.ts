@@ -4,7 +4,7 @@ export type WebBasemapTileOptions = {
   attribution: string
   maxZoom: number
   maxNativeZoom: number
-  crossOrigin: boolean | string
+  crossOrigin: boolean
   subdomains?: string | string[]
 }
 
