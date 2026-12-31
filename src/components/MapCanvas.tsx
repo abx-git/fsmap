@@ -57,6 +57,28 @@ function keepView(map: L.Map): void {
   map.setView(center, zoom, { animate: false })
 }
 
+function layerBounds(layer: L.Layer): L.LatLngBounds | null {
+  if (layer instanceof L.CircleMarker) {
+    return layer.getLatLng().toBounds(8)
+  }
+  if (layer instanceof L.Polygon || layer instanceof L.Polyline) {
+    return layer.getBounds()
+  }
+  if (layer instanceof L.LayerGroup) {
+    const bounds = L.latLngBounds([])
+    let valid = false
+    layer.eachLayer((child) => {
+      const childBounds = layerBounds(child)
+      if (childBounds?.isValid()) {
+        bounds.extend(childBounds)
+        valid = true
+      }
+    })
+    return valid ? bounds : null
+  }
+  return null
+}
+
 function featureLatLng(layer: L.Layer): L.LatLng | null {
   if (layer instanceof L.CircleMarker) return layer.getLatLng()
   if (layer instanceof L.Polygon || layer instanceof L.Polyline) {
@@ -429,20 +451,32 @@ export function MapCanvas({
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady || !focusLocId) return
+    const useWeb = useWebBasemapActive(basemap, loaded.config.crs)
+    const viewZoom = mapZoomLimitsForView(loaded.config, useWeb)
+    const currentZoom = map.getZoom()
+
     for (const bundle of bundlesRef.current.values()) {
       const layer = bundle.features.get(focusLocId)
       if (!layer) continue
+
+      const bounds = layerBounds(layer)
+
       if (layer instanceof L.CircleMarker) {
-        map.setView(
-          layer.getLatLng(),
-          Math.max(map.getZoom(), loaded.config.initialZoom, 4),
-        )
-      } else if (layer instanceof L.Polygon || layer instanceof L.Polyline) {
-        map.fitBounds(layer.getBounds(), { padding: [48, 48], maxZoom: loaded.config.maxZoom })
+        const latlng = layer.getLatLng()
+        if (!map.getBounds().contains(latlng)) {
+          map.setView(latlng, Math.max(currentZoom, viewZoom.minZoom, 4), { animate: false })
+        }
+      } else if (bounds?.isValid()) {
+        if (map.getBounds().contains(bounds)) break
+        map.fitBounds(bounds, {
+          padding: [48, 48],
+          maxZoom: Math.max(currentZoom, viewZoom.maxZoom),
+          animate: false,
+        })
       }
       break
     }
-  }, [focusLocId, loaded.config.initialZoom, loaded.config.maxZoom, mapReady])
+  }, [focusLocId, basemap, loaded.config, mapReady])
 
   useEffect(() => {
     const map = mapRef.current

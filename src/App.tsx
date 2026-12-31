@@ -192,9 +192,7 @@ export default function App() {
         void refreshLocRef.current(locId)
       },
       onOpenLoc: (locId) => {
-        setSelectedLocId(locId)
-        setFocusLocId(locId)
-        setPanelOpen(true)
+        selectLoc(locId, { focus: true })
       },
     })
   }, [])
@@ -225,17 +223,17 @@ export default function App() {
     }
   }
 
-  const selectLoc = (locId: string) => {
+  const selectLoc = (locId: string, options?: { focus?: boolean }) => {
     setDrawTool(null)
     setSelectedLocId(locId)
-    setFocusLocId(locId)
+    setFocusLocId(options?.focus ? locId : null)
     setPanelOpen(true)
     if (embedBoot) notifyHostOpenLoc(embedBoot.parentOrigin, locId)
   }
 
   const pickHit = (hit: FeatureHit) => {
     setQuery('')
-    selectLoc(hit.locId)
+    selectLoc(hit.locId, { focus: true })
   }
 
   const canPersistBasemap = Boolean(
