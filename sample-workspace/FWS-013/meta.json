@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "locId": "FWS-013",
+  "bezeichnung": "Vorfeld Mitte",
+  "kategorie": "Hydrant",
+  "status": "bereit",
+  "pruefdatum": "2026-09-03",
+  "lastModified": "2026-12-01T08:00:00.000Z",
+  "notes": "Beispielhydrant für fsmap.",
+  "tags": [
+    "lageplan"
+  ],
+  "files": [
+    {
+      "path": "hinweis.txt",
+      "sha256": "",
+      "size": 0,
+      "mime": "text/plain",
+      "lastModified": "2026-12-01T08:00:00.000Z"
+    }
+  ],
+  "sync": {
+    "lastSyncedAt": null,
+    "remoteEtag": null
+  }
+}

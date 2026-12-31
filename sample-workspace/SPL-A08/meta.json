@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "locId": "SPL-A08",
+  "bezeichnung": "Stellplatz A08",
+  "kategorie": "Stellplatz",
+  "status": "frei",
+  "kennzeichen": "",
+  "lastModified": "2026-12-01T08:00:00.000Z",
+  "notes": "Beispieldatensatz für fsmap.",
+  "tags": [
+    "lageplan"
+  ],
+  "files": [
+    {
+      "path": "hinweis.txt",
+      "sha256": "",
+      "size": 0,
+      "mime": "text/plain",
+      "lastModified": "2026-12-01T08:00:00.000Z"
+    }
+  ],
+  "sync": {
+    "lastSyncedAt": null,
+    "remoteEtag": null
+  }
+}
