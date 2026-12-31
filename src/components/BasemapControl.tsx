@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BASEMAP_DEFINITIONS } from '../lib/basemaps'
+import { BASEMAP_DEFINITIONS, basemapIdsForCrs } from '../lib/basemaps'
 import type { BasemapId, CrsName } from '../types'
 
 type BasemapControlProps = {
@@ -9,10 +9,6 @@ type BasemapControlProps = {
   canPersist: boolean
   saving?: boolean
   onChange: (next: { basemap: BasemapId; localTiles: boolean }) => void
-}
-
-function basemapOptionsForCrs(crs: CrsName): BasemapId[] {
-  return BASEMAP_DEFINITIONS.filter((d) => d.crs.includes(crs)).map((d) => d.id)
 }
 
 export function BasemapControl({
@@ -26,7 +22,7 @@ export function BasemapControl({
   const [open, setOpen] = useState(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 768,
   )
-  const options = basemapOptionsForCrs(crs)
+  const options = basemapIdsForCrs(crs)
   const showLocalExtra =
     basemap !== 'localTiles' && crs === 'EPSG3857'
 

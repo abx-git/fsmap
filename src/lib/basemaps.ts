@@ -84,6 +84,14 @@ export function defaultBasemapForCrs(crs: CrsName): BasemapId {
   return crs === 'Simple' ? 'none' : 'osm'
 }
 
+/** Basemap-Auswahl in der UI: OpenStreetMap zuerst bei Geokoordinaten. */
+export function basemapIdsForCrs(crs: CrsName): BasemapId[] {
+  const ids = BASEMAP_DEFINITIONS.filter((d) => d.crs.includes(crs)).map((d) => d.id)
+  if (crs !== 'EPSG3857') return ids
+  const withoutOsm = ids.filter((id) => id !== 'osm')
+  return ['osm', ...withoutOsm]
+}
+
 /** Projekte ohne `basemap`/`localTiles` (vor Basemap-Feld). */
 export function usesLegacyLocalTilesOnly(raw: Record<string, unknown>): boolean {
   return raw.basemap === undefined && raw.localTiles === undefined
