@@ -8,6 +8,8 @@ import { addWebBasemapLayer } from '../lib/web-basemap-layer'
 import { createLocalTileLayer } from '../lib/local-tile-layer'
 import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
+import { geoJsonFromLeafletLayer } from '../lib/map-geometry'
+import { enableGeometryEditing } from '../lib/map-layer-edit'
 import type { WorkspaceFs } from '../lib/workspace-fs'
 
 type MapCanvasProps = {
@@ -25,6 +27,7 @@ type MapCanvasProps = {
   activeLayerId?: string | null
   drawTool?: DrawTool
   onDrawCreated?: (layer: L.Layer) => void
+  onGeometryEdited?: (locId: string, geometry: GeoJSON.Geometry) => void
 }
 
 type LayerBundle = {
@@ -77,12 +80,15 @@ export function MapCanvas({
   activeLayerId = null,
   drawTool = null,
   onDrawCreated,
+  onGeometryEdited,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const bundlesRef = useRef<Map<string, LayerBundle>>(new Map())
   const onSelectRef = useRef(onSelectLoc)
   const onDrawCreatedRef = useRef(onDrawCreated)
+  const onGeometryEditedRef = useRef(onGeometryEdited)
+  const geometrySaveTimerRef = useRef<number | null>(null)
   const fittedRef = useRef(false)
   const [mapReady, setMapReady] = useState(false)
   useEffect(() => {
@@ -91,6 +97,9 @@ export function MapCanvas({
   useEffect(() => {
     onDrawCreatedRef.current = onDrawCreated
   }, [onDrawCreated])
+  useEffect(() => {
+    onGeometryEditedRef.current = onGeometryEdited
+  }, [onGeometryEdited])
 
   useEffect(() => {
     const container = containerRef.current
@@ -318,6 +327,55 @@ export function MapCanvas({
       map.removeLayer(guide)
     }
   }, [canEdit, drawTool, activeLayerId, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !canEdit || drawTool || !selectedLocId) return
+
+    let targetLayer: L.Layer | null = null
+    for (const bundle of bundlesRef.current.values()) {
+      const layer = bundle.features.get(selectedLocId)
+      if (layer) {
+        targetLayer = layer
+        break
+      }
+    }
+    if (!targetLayer) return
+
+    const disableEditing = enableGeometryEditing(targetLayer)
+    if (!disableEditing) return
+
+    const queueSave = () => {
+      if (geometrySaveTimerRef.current) window.clearTimeout(geometrySaveTimerRef.current)
+      geometrySaveTimerRef.current = window.setTimeout(() => {
+        geometrySaveTimerRef.current = null
+        const geometry = geoJsonFromLeafletLayer(targetLayer!)
+        if (geometry) onGeometryEditedRef.current?.(selectedLocId, geometry)
+      }, 450)
+    }
+
+    const onEditMove = (event: L.LeafletEvent) => {
+      const layer = (event as L.DrawEvents.EditMove).layer
+      if (layer === targetLayer) queueSave()
+    }
+    const onEditVertex = (event: L.LeafletEvent) => {
+      const poly = (event as L.DrawEvents.EditVertex).poly
+      if (poly === targetLayer) queueSave()
+    }
+
+    map.on(L.Draw.Event.EDITMOVE, onEditMove)
+    map.on(L.Draw.Event.EDITVERTEX, onEditVertex)
+
+    return () => {
+      map.off(L.Draw.Event.EDITMOVE, onEditMove)
+      map.off(L.Draw.Event.EDITVERTEX, onEditVertex)
+      if (geometrySaveTimerRef.current) {
+        window.clearTimeout(geometrySaveTimerRef.current)
+        geometrySaveTimerRef.current = null
+      }
+      disableEditing()
+    }
+  }, [canEdit, drawTool, selectedLocId, mapReady, loaded.layers])
 
   return <div ref={containerRef} className="h-full w-full" />
 }

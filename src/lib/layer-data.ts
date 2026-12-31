@@ -172,6 +172,41 @@ export async function appendFeatureToLayer(
   return { locId }
 }
 
+export async function updateFeatureGeometry(
+  fs: WorkspaceFs,
+  config: MapConfig,
+  locId: string,
+  geometry: GeoJSON.Geometry,
+): Promise<void> {
+  const id = locId.trim()
+  if (!id) throw new Error('locId fehlt.')
+  let changed = false
+  for (const layer of config.layers) {
+    const text = await fs.readText(mapJoin(config.mapDir, layer.file))
+    if (!text?.trim()) continue
+    const collection = JSON.parse(text) as GeoJSON.FeatureCollection
+    if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features)) continue
+    let layerChanged = false
+    const features = collection.features.map((feature) => {
+      const featureLoc =
+        feature.properties && typeof feature.properties.locId === 'string'
+          ? feature.properties.locId.trim()
+          : ''
+      if (featureLoc !== id) return feature
+      layerChanged = true
+      return { ...feature, geometry }
+    })
+    if (layerChanged) {
+      changed = true
+      await writeLayerGeoJson(fs, config.mapDir, layer.file, {
+        type: 'FeatureCollection',
+        features,
+      })
+    }
+  }
+  if (!changed) throw new Error(`Objekt „${id}“ in keiner Ebene gefunden.`)
+}
+
 export async function removeFeatureFromLayers(
   fs: WorkspaceFs,
   config: MapConfig,

@@ -1,6 +1,10 @@
 import L from 'leaflet'
 
 export function geoJsonFromLeafletLayer(layer: L.Layer): GeoJSON.Geometry | null {
+  if (layer instanceof L.CircleMarker) {
+    const { lat, lng } = layer.getLatLng()
+    return { type: 'Point', coordinates: [lng, lat] }
+  }
   if (layer instanceof L.Marker) {
     const { lat, lng } = layer.getLatLng()
     return { type: 'Point', coordinates: [lng, lat] }

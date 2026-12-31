@@ -18,6 +18,7 @@ import {
   ensureEmptyLayerFile,
   newLayerConfig,
   removeFeatureFromLayers,
+  updateFeatureGeometry,
   writeMapConfigLayers,
   type DrawTool,
 } from './lib/layer-data'
@@ -211,6 +212,7 @@ export default function App() {
   }
 
   const selectLoc = (locId: string) => {
+    setDrawTool(null)
     setSelectedLocId(locId)
     setFocusLocId(locId)
     setPanelOpen(true)
@@ -300,6 +302,21 @@ export default function App() {
       }
     })()
   }
+
+  const handleGeometryEdited = useCallback(
+    (locId: string, geometry: GeoJSON.Geometry) => {
+      if (!canEditData || !fs || !loaded) return
+      void (async () => {
+        try {
+          await updateFeatureGeometry(fs, loaded.config, locId, geometry)
+          if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, locId)
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err))
+        }
+      })()
+    },
+    [canEditData, fs, loaded],
+  )
 
   const handleDrawCreated = (leafletLayer: L.Layer) => {
     if (!canEditData || !fs || !loaded || !configPath || !activeLayerId) return
@@ -460,6 +477,7 @@ export default function App() {
             activeLayerId={activeLayerId}
             drawTool={drawTool}
             onDrawCreated={handleDrawCreated}
+            onGeometryEdited={handleGeometryEdited}
           />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-col gap-2 p-3 md:flex-row md:items-start md:justify-end md:flex-wrap">
             <div className="flex w-full flex-col gap-2 md:mr-auto md:max-w-md md:flex-1">

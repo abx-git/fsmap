@@ -141,8 +141,9 @@ export function LayerManagePanel({
                     ))}
                   </div>
                   <p className="px-1 text-[10px] leading-snug text-zinc-500">
-                    Zeichnung legt GeoJSON-Objekt plus r-base-Ordner mit meta.json an. Multipolygone
-                    kannst du in der GeoJSON-Datei pflegen oder aus mehreren Flächen zusammensetzen.
+                    Zeichnung legt GeoJSON-Objekt plus r-base-Ordner mit meta.json an. Ausgewähltes
+                    Objekt in der Karte per Griffen verschieben bzw. Eckpunkte ziehen (speichert in
+                    die Ebene). Multipolygone weiterhin per GeoJSON pflegen.
                   </p>
                 </div>
               )}
