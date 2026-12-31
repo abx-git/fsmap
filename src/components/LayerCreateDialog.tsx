@@ -28,7 +28,7 @@ export function LayerCreateDialog({ open, busy, onCancel, onSubmit }: LayerCreat
           Neue Ebene
         </h2>
         <p className="mt-1 text-xs text-zinc-600">
-          Legt einen GeoJSON-Eintrag in map.config.json an. Objekte darauf erzeugen r-base-Datensätze.
+          Legt eine GeoPackage-Ebene in map.config.json an (Tabelle in data.gpkg).
         </p>
         <div className="mt-3 space-y-3">
           <label className="block text-sm">
@@ -54,7 +54,7 @@ export function LayerCreateDialog({ open, busy, onCancel, onSubmit }: LayerCreat
             </select>
           </label>
           <label className="block text-sm">
-            <span className="text-zinc-700">r-base-Präfix (locId)</span>
+            <span className="text-zinc-700">Objekt-ID-Präfix (locId)</span>
             <input
               className="mt-1 w-full rounded-md border border-zinc-300 px-2 py-1.5 font-mono text-sm"
               value={prefix}

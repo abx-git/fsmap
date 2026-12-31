@@ -22,11 +22,11 @@ export function Welcome({ canPick, busy, error, onPick, onSample }: WelcomeProps
           </div>
         </div>
         <p className="text-sm leading-6 text-zinc-700">
-          Öffnen Sie denselben Stammordner wie fsidx und r-base. fsmap liest{' '}
-          <span className="font-mono text-xs">_map/map.config.json</span>, optional Basemap und
-          lokale Kacheln sowie die
-          GeoJSON-Ebenen und verknüpft jedes Objekt über <span className="font-mono text-xs">locId</span>{' '}
-          mit dem r-base-Datensatz.
+          Öffnen Sie denselben Stammordner wie fsidx. fsmap liest{' '}
+          <span className="font-mono text-xs">_map/map.config.json</span>, die Vektorebenen in{' '}
+          <span className="font-mono text-xs">_map/data.gpkg</span> (Geometrie + Stammdaten) und
+          optional Web-Basemap bzw. lokale Kacheln. r-base bleibt eine optionale Integration über{' '}
+          <span className="font-mono text-xs">locId</span>.
         </p>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <button
@@ -42,18 +42,16 @@ export function Welcome({ canPick, busy, error, onPick, onSample }: WelcomeProps
             type="button"
             onClick={onSample}
             disabled={busy}
-            className="inline-flex items-center justify-center rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
           >
-            Beispiel-Lageplan laden
+            Beispiel anzeigen
           </button>
         </div>
-        {!canPick && (
-          <p className="mt-3 text-xs text-amber-800">
-            Der Ordnerzugriff braucht Chrome oder Edge. Der Beispiel-Lageplan läuft in jedem Browser.
+        {error && (
+          <p className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            {error}
           </p>
         )}
-        {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
-        {busy && <p className="mt-3 text-sm text-zinc-500">Karte wird geladen…</p>}
       </div>
     </div>
   )

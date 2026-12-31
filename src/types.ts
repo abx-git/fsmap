@@ -27,9 +27,15 @@ export type StyleRule = {
 export type MapLayerConfig = {
   id: string
   label: string
+  /** GeoPackage-Datei relativ zu `mapDir` (meist `data.gpkg`). */
   file: string
+  /** Tabellenname in der GeoPackage-Datei; Standard: `id`. */
+  table?: string
   type: LayerKind
   visible: boolean
+  /** Optionales Präfix für neue Objekt-IDs; unabhängig von r-base. */
+  idPrefix?: string
+  /** @deprecated Alias für `idPrefix` (r-base-Kompatibilität). */
   rbasePrefix?: string
   styleField?: string
   styleMap?: Record<string, StyleRule>
@@ -45,6 +51,8 @@ export type PlanImageConfig = {
 export type MapConfig = {
   version: number
   title: string
+  /** Vektordaten (GeoPackage), relativ zu `mapDir`. */
+  geopackage?: string
   crs: CrsName
   center: [number, number]
   initialZoom: number
@@ -75,6 +83,8 @@ export type DatasetRecord = {
   locId: string
   folderName: string
   meta: FlatMeta
+  /** Primär: GeoPackage-Attribute; optional zusätzlich r-base `meta.json`. */
+  source: 'gpkg' | 'rbase' | 'gpkg+rbase'
   raw: Record<string, unknown>
   attachments: string[]
 }

@@ -15,7 +15,7 @@ import {
 } from './lib/host-embed'
 import {
   appendFeatureToLayer,
-  ensureEmptyLayerFile,
+  ensureEmptyLayerTable,
   newLayerConfig,
   removeFeatureFromLayers,
   updateFeatureGeometry,
@@ -134,6 +134,9 @@ export default function App() {
     [applyLoaded],
   )
 
+  const loadedRef = useRef(loaded)
+  loadedRef.current = loaded
+
   const refreshLoc = useCallback(
     async (locId: string | null) => {
       if (!fs) return
@@ -143,7 +146,7 @@ export default function App() {
         setRecords(new Map(next.records))
         return
       }
-      const record = await reloadRecord(fs, locId)
+      const record = await reloadRecord(fs, locId, loadedRef.current ?? undefined)
       setRecords((prev) => {
         const copy = new Map(prev)
         if (record) copy.set(locId, record)
@@ -271,12 +274,10 @@ export default function App() {
           rbasePrefix: value.rbasePrefix,
         })
         const mapDir = loaded.config.mapDir.replace(/^\/+|\/+$/g, '')
-        if (fs.mkdir) {
-          await fs.mkdir(mapDir)
-          await fs.mkdir(`${mapDir}/layers`)
-        }
-        await ensureEmptyLayerFile(fs, loaded.config.mapDir, created.file)
-        await writeMapConfigLayers(fs, configPath, [...configs, created])
+        if (fs.mkdir) await fs.mkdir(mapDir)
+        const nextConfigs = [...configs, created]
+        await writeMapConfigLayers(fs, configPath, nextConfigs, loaded.config.geopackage)
+        await ensureEmptyLayerTable(fs, loaded.config, created)
         if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'layer')
         setLayerDialogOpen(false)
         await reloadWorkspace()
@@ -295,7 +296,7 @@ export default function App() {
     if (!layer) return
     if (
       !window.confirm(
-        `Ebene „${layer.config.label}“ aus map.config.json entfernen?\n\nDie GeoJSON-Datei bleibt im Ordner; r-base-Datensätze werden nicht gelöscht.`,
+        `Ebene „${layer.config.label}“ aus map.config.json entfernen?\n\nDie GeoPackage-Tabelle bleibt in ${loaded.config.geopackage ?? 'data.gpkg'} erhalten.`,
       )
     ) {
       return
@@ -304,7 +305,7 @@ export default function App() {
       setDataBusy(true)
       try {
         const nextConfigs = loaded.layers.map((l) => l.config).filter((l) => l.id !== layerId)
-        await writeMapConfigLayers(fs, configPath, nextConfigs)
+        await writeMapConfigLayers(fs, configPath, nextConfigs, loaded.config.geopackage)
         if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'layer')
         await reloadWorkspace()
       } catch (err) {
@@ -364,7 +365,11 @@ export default function App() {
 
   const handleDeleteFeature = (locId: string) => {
     if (!canEditData || !fs || !loaded) return
-    if (!window.confirm(`Objekt „${locId}“ aus den Ebenen entfernen? Der r-base-Ordner bleibt erhalten.`)) {
+    if (
+      !window.confirm(
+        `Objekt „${locId}“ aus der GeoPackage-Ebene entfernen? Ein optionaler r-base-Ordner bleibt erhalten.`,
+      )
+    ) {
       return
     }
     void (async () => {

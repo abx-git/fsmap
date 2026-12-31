@@ -26,7 +26,7 @@ export function DetailPanel({
   onDelete,
 }: DetailPanelProps) {
   const canEmbed = Boolean(fs.rootHandle)
-  const [tab, setTab] = useState<'meta' | 'rbase'>(canEmbed ? 'rbase' : 'meta')
+  const [tab, setTab] = useState<'meta' | 'rbase'>('meta')
   const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({})
 
   useEffect(() => {
@@ -67,7 +67,7 @@ export function DetailPanel({
         <div className="min-w-0">
           <p className="font-mono text-sm font-semibold text-zinc-900">{locId}</p>
           <p className="truncate text-xs text-zinc-500">
-            {record?.meta.bezeichnung || 'Kein r-base-Datensatz im Workspace'}
+            {record?.meta.bezeichnung || 'Stammdaten in GeoPackage (ohne Bezeichnung)'}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -99,7 +99,7 @@ export function DetailPanel({
             tab === 'meta' ? 'bg-teal-700 text-white' : 'text-zinc-600 hover:bg-zinc-100'
           }`}
         >
-          meta.json
+          Stammdaten
         </button>
         <button
           type="button"
@@ -124,8 +124,8 @@ export function DetailPanel({
         <div className="min-h-0 flex-1 overflow-auto p-3 text-sm">
           {!record && (
             <p className="text-zinc-600">
-              Für <span className="font-mono">{locId}</span> liegt kein Ordner mit{' '}
-              <span className="font-mono">meta.json</span> im Workspace.
+              Für <span className="font-mono">{locId}</span> sind keine Stammdaten in der
+              GeoPackage und kein optionaler r-base-Ordner vorhanden.
             </p>
           )}
           {record && (
@@ -170,7 +170,7 @@ export function DetailPanel({
           {!canEmbed && (
             <p className="mt-4 text-xs text-zinc-500">
               Die R-Base-Einbettung braucht einen lokalen Ordnerzugriff. Im Beispielmodus werden die
-              Stammdaten direkt aus meta.json angezeigt.
+              Stammdaten aus der GeoPackage; r-base ist optional.
             </p>
           )}
         </div>

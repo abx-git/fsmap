@@ -13,6 +13,7 @@
     "pwa:icons": "python3 scripts/generate-pwa-icons.py"
   },
   "dependencies": {
+    "@ngageoint/geopackage": "^4.2.10",
     "leaflet": "^1.9.4",
     "leaflet-draw": "^1.0.4",
     "lucide-react": "^1.97.0",

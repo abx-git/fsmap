@@ -1,8 +1,32 @@
 import type { LayerKind, MapConfig, MapLayerConfig } from '../types'
 import type { WorkspaceFs } from './workspace-fs'
 import { mapJoin } from './load-map'
+import { DEFAULT_GPKG_FILE } from './gpkg/fsmap-gpkg'
+import {
+  layerGpkgTable,
+  readWorkspaceGeoPackage,
+  writeWorkspaceGeoPackage,
+} from './gpkg/gpkg-access'
+import {
+  deleteFeaturesByLocId,
+  ensureFeatureTable,
+  insertFeature,
+  updateFeatureGeometryInTable,
+} from './gpkg/fsmap-gpkg'
 
 export type DrawTool = 'point' | 'line' | 'polygon' | null
+
+/** Optional: r-base-Ordner mit meta.json (nicht Teil der Karten-Stammdaten). */
+export async function createRBaseDatasetFolder(
+  fs: WorkspaceFs,
+  locId: string,
+  bezeichnung?: string,
+): Promise<void> {
+  if (!fs.mkdir || !fs.writeText) throw new Error('Schreibzugriff fehlt.')
+  const folder = locId.trim()
+  await fs.mkdir(folder)
+  await fs.writeText(`${folder}/meta.json`, defaultDatasetMetaJson(folder, bezeichnung ?? folder))
+}
 
 export function defaultDatasetMetaJson(locId: string, bezeichnung?: string): string {
   const now = new Date().toISOString()
@@ -56,9 +80,13 @@ function slugId(label: string): string {
     .slice(0, 24)
 }
 
+function layerIdPrefix(layer: MapLayerConfig): string | undefined {
+  return layer.idPrefix?.trim() || layer.rbasePrefix?.trim() || undefined
+}
+
 export function newLayerConfig(
   layers: MapLayerConfig[],
-  options: { label: string; type: LayerKind; rbasePrefix?: string },
+  options: { label: string; type: LayerKind; rbasePrefix?: string; idPrefix?: string },
 ): MapLayerConfig {
   const base = slugId(options.label) || 'ebene'
   let id = base
@@ -67,14 +95,15 @@ export function newLayerConfig(
     id = `${base}-${n}`
     n += 1
   }
-  const file = `layers/${id}.geojson`
+  const prefix = options.idPrefix?.trim() || options.rbasePrefix?.trim()
   return {
     id,
     label: options.label.trim() || id,
-    file,
+    file: DEFAULT_GPKG_FILE,
+    table: id.replace(/[^a-zA-Z0-9_]/g, '_'),
     type: options.type,
     visible: true,
-    rbasePrefix: options.rbasePrefix?.trim().toUpperCase() || undefined,
+    ...(prefix ? { idPrefix: prefix.toUpperCase(), rbasePrefix: prefix.toUpperCase() } : {}),
   }
 }
 
@@ -90,16 +119,19 @@ export async function writeMapConfigLayers(
   fs: WorkspaceFs,
   configPath: string,
   layers: MapLayerConfig[],
+  geopackage?: string,
 ): Promise<void> {
   if (!fs.writeText) throw new Error('Schreibzugriff fehlt.')
   const raw = await readConfigRaw(fs, configPath)
+  raw.geopackage = geopackage?.trim() || DEFAULT_GPKG_FILE
   raw.layers = layers.map((layer) => ({
     id: layer.id,
     label: layer.label,
-    file: layer.file,
+    file: layer.file.trim() || DEFAULT_GPKG_FILE,
+    ...(layer.table ? { table: layer.table } : {}),
     type: layer.type,
     visible: layer.visible,
-    ...(layer.rbasePrefix ? { rbasePrefix: layer.rbasePrefix } : {}),
+    ...(layerIdPrefix(layer) ? { idPrefix: layerIdPrefix(layer) } : {}),
     ...(layer.styleField ? { styleField: layer.styleField } : {}),
     ...(layer.styleMap ? { styleMap: layer.styleMap } : {}),
     ...(layer.style ? { style: layer.style } : {}),
@@ -107,37 +139,18 @@ export async function writeMapConfigLayers(
   await fs.writeText(configPath, `${JSON.stringify(raw, null, 2)}\n`)
 }
 
-export async function writeLayerGeoJson(
+export async function ensureEmptyLayerTable(
   fs: WorkspaceFs,
-  mapDir: string,
-  layerFile: string,
-  collection: GeoJSON.FeatureCollection,
+  config: MapConfig,
+  layer: MapLayerConfig,
 ): Promise<void> {
-  if (!fs.writeText) throw new Error('Schreibzugriff fehlt.')
-  const path = mapJoin(mapDir, layerFile)
-  await fs.writeText(path, `${JSON.stringify(collection, null, 2)}\n`)
-}
-
-export async function ensureEmptyLayerFile(
-  fs: WorkspaceFs,
-  mapDir: string,
-  layerFile: string,
-): Promise<void> {
-  const path = mapJoin(mapDir, layerFile)
-  const existing = await fs.readText(path)
-  if (existing?.trim()) return
-  await writeLayerGeoJson(fs, mapDir, layerFile, { type: 'FeatureCollection', features: [] })
-}
-
-export async function createRBaseDatasetFolder(
-  fs: WorkspaceFs,
-  locId: string,
-  bezeichnung?: string,
-): Promise<void> {
-  if (!fs.mkdir || !fs.writeText) throw new Error('Schreibzugriff fehlt.')
-  const folder = locId.trim()
-  await fs.mkdir(folder)
-  await fs.writeText(`${folder}/meta.json`, defaultDatasetMetaJson(folder, bezeichnung ?? folder))
+  const gp = await readWorkspaceGeoPackage(fs, config)
+  try {
+    await ensureFeatureTable(gp, layerGpkgTable(layer), layer.type, config.crs)
+    await writeWorkspaceGeoPackage(fs, config, gp)
+  } finally {
+    gp.close()
+  }
 }
 
 export async function appendFeatureToLayer(
@@ -149,26 +162,19 @@ export async function appendFeatureToLayer(
 ): Promise<{ locId: string }> {
   const layer = config.layers.find((l) => l.id === layerId)
   if (!layer) throw new Error(`Ebene „${layerId}“ nicht gefunden.`)
-  const prefix = layer.rbasePrefix ?? layer.id.toUpperCase().slice(0, 3)
+  const prefix = layerIdPrefix(layer) ?? layer.id.toUpperCase().slice(0, 3)
   const locId = suggestLocIdForPrefix(prefix, existingLocIds)
 
-  await createRBaseDatasetFolder(fs, locId, layer.label)
-
-  const path = mapJoin(config.mapDir, layer.file)
-  const text = await fs.readText(path)
-  let collection: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
-  if (text?.trim()) {
-    const parsed = JSON.parse(text) as GeoJSON.FeatureCollection
-    if (parsed?.type === 'FeatureCollection' && Array.isArray(parsed.features)) {
-      collection = parsed
-    }
+  const gp = await readWorkspaceGeoPackage(fs, config)
+  try {
+    const table = layerGpkgTable(layer)
+    await insertFeature(gp, table, layer.type, config.crs, locId, geometry, {
+      bezeichnung: locId,
+    })
+    await writeWorkspaceGeoPackage(fs, config, gp)
+  } finally {
+    gp.close()
   }
-  collection.features.push({
-    type: 'Feature',
-    properties: { locId },
-    geometry,
-  })
-  await writeLayerGeoJson(fs, config.mapDir, layer.file, collection)
   return { locId }
 }
 
@@ -180,31 +186,18 @@ export async function updateFeatureGeometry(
 ): Promise<void> {
   const id = locId.trim()
   if (!id) throw new Error('locId fehlt.')
-  let changed = false
-  for (const layer of config.layers) {
-    const text = await fs.readText(mapJoin(config.mapDir, layer.file))
-    if (!text?.trim()) continue
-    const collection = JSON.parse(text) as GeoJSON.FeatureCollection
-    if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features)) continue
-    let layerChanged = false
-    const features = collection.features.map((feature) => {
-      const featureLoc =
-        feature.properties && typeof feature.properties.locId === 'string'
-          ? feature.properties.locId.trim()
-          : ''
-      if (featureLoc !== id) return feature
-      layerChanged = true
-      return { ...feature, geometry }
-    })
-    if (layerChanged) {
-      changed = true
-      await writeLayerGeoJson(fs, config.mapDir, layer.file, {
-        type: 'FeatureCollection',
-        features,
-      })
+  const gp = await readWorkspaceGeoPackage(fs, config)
+  try {
+    let changed = false
+    for (const layer of config.layers) {
+      const table = layerGpkgTable(layer)
+      if (updateFeatureGeometryInTable(gp, table, id, geometry)) changed = true
     }
+    if (!changed) throw new Error(`Objekt „${id}“ in keiner Ebene gefunden.`)
+    await writeWorkspaceGeoPackage(fs, config, gp)
+  } finally {
+    gp.close()
   }
-  if (!changed) throw new Error(`Objekt „${id}“ in keiner Ebene gefunden.`)
 }
 
 export async function removeFeatureFromLayers(
@@ -212,22 +205,27 @@ export async function removeFeatureFromLayers(
   config: MapConfig,
   locId: string,
 ): Promise<boolean> {
-  let changed = false
-  for (const layer of config.layers) {
-    const path = mapJoin(config.mapDir, layer.file)
-    const text = await fs.readText(path)
-    if (!text?.trim()) continue
-    const collection = JSON.parse(text) as GeoJSON.FeatureCollection
-    if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features)) continue
-    const next = collection.features.filter(
-      (f) => !(f.properties && String(f.properties.locId).trim() === locId),
-    )
-    if (next.length === collection.features.length) continue
-    changed = true
-    await writeLayerGeoJson(fs, config.mapDir, layer.file, {
-      type: 'FeatureCollection',
-      features: next,
-    })
+  const gp = await readWorkspaceGeoPackage(fs, config)
+  try {
+    let changed = false
+    for (const layer of config.layers) {
+      if (deleteFeaturesByLocId(gp, layerGpkgTable(layer), locId)) changed = true
+    }
+    if (changed) await writeWorkspaceGeoPackage(fs, config, gp)
+    return changed
+  } finally {
+    gp.close()
   }
-  return changed
+}
+
+/** Legacy: GeoJSON-Pfad für Tests/Migration. */
+export async function writeLayerGeoJson(
+  fs: WorkspaceFs,
+  mapDir: string,
+  layerFile: string,
+  collection: GeoJSON.FeatureCollection,
+): Promise<void> {
+  if (!fs.writeText) throw new Error('Schreibzugriff fehlt.')
+  const path = mapJoin(mapDir, layerFile)
+  await fs.writeText(path, `${JSON.stringify(collection, null, 2)}\n`)
 }

@@ -2,7 +2,7 @@
 
 Serverlose, offline-fähige Lageplan-App für denselben lokalen Workspace wie [fsidx](https://github.com/abx-git/fsidx) und [r-base](https://github.com/abx-git/r-base).
 
-fsmap nutzt eine wählbare **Basemap** (z. B. OpenStreetMap) und optional lokale XYZ-Kacheln aus `_map/tiles/` als Extra, legt GeoJSON-Ebenen darüber und koppelt jedes Objekt mit `properties.locId` an den gleichnamigen r-base-Ordner (`meta.json`, Anhänge, optional r-base-Embed).
+fsmap nutzt eine wählbare **Basemap** (z. B. OpenStreetMap) und optional lokale XYZ-Kacheln aus `_map/tiles/` als Extra. **Geometrie und Stammdaten** liegen in **`_map/data.gpkg`** (GeoPackage, eine Tabelle pro Ebene). **r-base** ist optional: gleicher `locId` wie in der Spalte `loc_id`, Embed und Anhänge nur wenn ein Ordner existiert.
 
 ## Was die App kann
 
@@ -10,9 +10,10 @@ fsmap nutzt eine wählbare **Basemap** (z. B. OpenStreetMap) und optional loka
 - Kacheln direkt vom `FileSystemDirectoryHandle` lesen (`LocalTileLayer`)
 - Zoom über die native Kachelstufe hinaus (`maxNativeZoom` / `maxZoom` bis 25)
 - CRS `EPSG3857` oder `Simple` (Pixelkoordinaten ohne GPS)
-- Ebenen ein- und ausblenden, **Ebenen anlegen** und Objekte zeichnen (Punkt/Linie/Fläche) — jedes Objekt erzeugt einen **r-base-Datensatz** (`meta.json`) und einen GeoJSON-Eintrag mit `locId`
-- Suche nach `locId` oder Kennzeichen; Metadaten in R-Base bearbeiten
-- Seitenpanel mit `meta.json` und, bei lokalem Handle, r-base `embed.html`
+- Ebenen ein- und ausblenden, **Ebenen anlegen** und Objekte zeichnen (Punkt/Linie/Fläche) — Speicherung in **GeoPackage** inkl. Stammdaten-Spalten (`bezeichnung`, `status`, …)
+- Suche nach `locId` oder Kennzeichen
+- Seitenpanel **Stammdaten** (GeoPackage) und optional **R-Base**-Embed bei lokalem Handle
+- Beim ersten **Schreibzugriff** werden legacy `layers/*.geojson` nach `data.gpkg` migriert
 - Einbettung in fsidx über Host-Protokoll v1 (`embed=1&parentOrigin=…`)
 - Beispiel-Lageplan ohne Ordnerzugriff (mitgelieferter Demo-Workspace)
 
@@ -30,13 +31,13 @@ Workspace-Stamm/
   _map/
     map.config.json
     tiles/{z}/{x}/{y}.png
-    layers/stellplaetze.geojson
-    layers/hydranten.geojson
+    data.gpkg                   # Vektorebenen (Tabellen z. B. stellplaetze, hydranten)
+    layers/*.geojson            # legacy — wird bei Schreibzugriff migriert
 ```
 
 `map.config.json` folgt dem Schema in der Projektbeschreibung. `crs` darf `EPSG3857` oder `Simple` sein. **`basemap`** (z. B. `osm`, `cartoLight`, `none`, bei Simple auch `planImage`) setzt den Hintergrund; **`localTiles`: true** schaltet zusätzlich `_map/tiles/` ein. Bei **`basemap`: `planImage`** und CRS Simple zeigt fsmap eine Bilddatei unter dem Kartenordner, z. B. `_map/plan/lageplan.png` (`planImage.file`, optional `planImage.bounds`). Fehlen `basemap`/`localTiles`, gilt für neue Geokoordinaten-Projekte OpenStreetMap. Der Kartenordner heißt standardmäßig `_map` und lässt sich über `fsmap.config.json` oder `VITE_MAP_DIR` ändern.
 
-Felder für `styleField` (z. B. `status`) liest fsmap aus `meta.json`, inklusive verschachteltem r-base-Block `data`.
+`styleField` (z. B. `status`) kommt aus den **GeoPackage-Attributen**; optional ergänzt durch r-base `meta.json`.
 
 ## Entwicklung
 

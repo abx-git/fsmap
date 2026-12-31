@@ -52,7 +52,7 @@ export default defineConfig({
       },
       workbox: {
         cleanupOutdatedCaches: true,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2,geojson,txt}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2,geojson,gpkg,txt,wasm}'],
         navigateFallback: `${baseWithSlash}index.html`,
         navigateFallbackDenylist: [/\/embed\.html/],
       },

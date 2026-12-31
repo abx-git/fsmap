@@ -340,6 +340,7 @@ def main() -> None:
 
     write_json(OUT / "manifest.json", {"rootName": "Beispiel-Flugplatz", "files": sorted(files)})
     print(f"Wrote {len(files)} files under {OUT}")
+    print("Hinweis: GeoJSON wird beim ersten Schreibzugriff in data.gpkg migriert.")
 
 
 if __name__ == "__main__":

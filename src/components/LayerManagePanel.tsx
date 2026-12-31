@@ -93,7 +93,9 @@ export function LayerManagePanel({
                   </div>
                   <p className="pl-6 text-[10px] text-zinc-500">
                     {KIND_LABEL[layer.type]}
-                    {layer.rbasePrefix ? ` · ${layer.rbasePrefix}` : ''}
+                    {layer.idPrefix || layer.rbasePrefix
+                      ? ` · ${layer.idPrefix ?? layer.rbasePrefix}`
+                      : ''}
                   </p>
                 </li>
               )
@@ -115,7 +117,7 @@ export function LayerManagePanel({
                 <div className="space-y-1 border-t border-zinc-100 pt-2">
                   <p className="flex items-center gap-1 px-1 text-[10px] font-semibold uppercase text-zinc-500">
                     <Pencil className="h-3 w-3" />
-                    Objekt zeichnen (r-base)
+                    Objekt zeichnen
                   </p>
                   <div className="flex flex-wrap gap-1">
                     {(
@@ -141,9 +143,9 @@ export function LayerManagePanel({
                     ))}
                   </div>
                   <p className="px-1 text-[10px] leading-snug text-zinc-500">
-                    Zeichnung legt GeoJSON-Objekt plus r-base-Ordner mit meta.json an. Objekt in der
-                    Karte anklicken (Suchfeld/Panel), dann Griff verschieben oder Eckpunkte ziehen —
-                    speichert automatisch in die Ebene (auch Mehrfachflächen).
+                    Zeichnung speichert Geometrie und Stammdaten in der GeoPackage (
+                    {`data.gpkg`}). Objekt anklicken, dann verschieben oder Eckpunkte ziehen.
+                    r-base optional über den Tab im Seitenpanel.
                   </p>
                 </div>
               )}

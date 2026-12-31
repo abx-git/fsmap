@@ -1,0 +1,211 @@
+import { BoundingBox, GeoPackageAPI } from '@ngageoint/geopackage'
+import type { GeoPackage } from '@ngageoint/geopackage'
+import type { CrsName, LayerKind } from '../../types'
+
+export type { GeoPackage }
+import {
+  featureWithLocIdAlias,
+  locIdFromProperties,
+  propertiesForGpkgInsert,
+  sanitizeGpkgTableName,
+} from './fsmap-meta'
+
+const WORLD_BBOX = new BoundingBox(-180, 180, -90, 90)
+
+export const DEFAULT_GPKG_FILE = 'data.gpkg'
+
+const INIT_LOC = '__fsmap_init__'
+
+function placeholderGeometry(kind: LayerKind): GeoJSON.Geometry {
+  switch (kind) {
+    case 'line':
+      return {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [0.00001, 0],
+        ],
+      }
+    case 'point':
+      return { type: 'Point', coordinates: [0, 0] }
+    case 'multipolygon':
+      return {
+        type: 'MultiPolygon',
+        coordinates: [
+          [
+            [
+              [0, 0],
+              [0.00001, 0],
+              [0.00001, 0.00001],
+              [0, 0],
+            ],
+          ],
+        ],
+      }
+    case 'polygon':
+    default:
+      return {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [0, 0],
+            [0.00001, 0],
+            [0.00001, 0.00001],
+            [0, 0],
+          ],
+        ],
+      }
+  }
+}
+
+export async function openGeoPackageBytes(bytes: Uint8Array | null): Promise<GeoPackage> {
+  if (bytes?.byteLength) {
+    return GeoPackageAPI.open(bytes)
+  }
+  return GeoPackageAPI.create()
+}
+
+export async function exportGeoPackageBytes(gp: GeoPackage): Promise<Uint8Array> {
+  const out = await gp.export()
+  if (out instanceof Uint8Array) return out
+  if (out instanceof ArrayBuffer) return new Uint8Array(out)
+  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(out)) {
+    return new Uint8Array(out)
+  }
+  throw new Error('GeoPackage-Export lieferte kein Byte-Array.')
+}
+
+function tableExists(gp: GeoPackage, tableName: string): boolean {
+  return gp.getFeatureTables().includes(tableName)
+}
+
+export async function ensureFeatureTable(
+  gp: GeoPackage,
+  tableName: string,
+  kind: LayerKind,
+  _crs: CrsName,
+): Promise<void> {
+  if (tableExists(gp, tableName)) return
+  const seed = featureForInsert(INIT_LOC, placeholderGeometry(kind))
+  await gp.addGeoJSONFeaturesToGeoPackage([seed], tableName, true)
+  deleteFeaturesByLocId(gp, tableName, INIT_LOC)
+}
+
+export function readFeatureCollection(gp: GeoPackage, tableName: string): GeoJSON.FeatureCollection {
+  if (!tableExists(gp, tableName)) {
+    return { type: 'FeatureCollection', features: [] }
+  }
+  const features = gp
+    .queryForGeoJSONFeaturesInTable(tableName, WORLD_BBOX)
+    .map(featureWithLocIdAlias)
+  return { type: 'FeatureCollection', features }
+}
+
+function featureForInsert(locId: string, geometry: GeoJSON.Geometry, partial?: Partial<Record<string, string>>): GeoJSON.Feature {
+  const props = propertiesForGpkgInsert(locId, partial)
+  return {
+    type: 'Feature',
+    properties: props,
+    geometry,
+  }
+}
+
+export async function insertFeature(
+  gp: GeoPackage,
+  tableName: string,
+  kind: LayerKind,
+  crs: CrsName,
+  locId: string,
+  geometry: GeoJSON.Geometry,
+  meta?: Partial<Record<string, string>>,
+): Promise<void> {
+  await ensureFeatureTable(gp, tableName, kind, crs)
+  const dao = gp.getFeatureDao(tableName)
+  const srs = dao.srs
+  gp.addGeoJSONFeatureToGeoPackageWithFeatureDaoAndSrs(
+    featureForInsert(locId, geometry, meta),
+    dao,
+    srs,
+    true,
+  )
+}
+
+export function deleteFeaturesByLocId(gp: GeoPackage, tableName: string, locId: string): boolean {
+  if (!tableExists(gp, tableName)) return false
+  const dao = gp.getFeatureDao(tableName)
+  const id = locId.trim()
+  const matches = dao.queryForAllEq('loc_id', id)
+  for (const row of matches) {
+    const pk = row.id ?? row.fid
+    if (pk !== undefined && pk !== null) dao.deleteById(pk)
+  }
+  return matches.length > 0
+}
+
+export function updateFeatureGeometryInTable(
+  gp: GeoPackage,
+  tableName: string,
+  locId: string,
+  geometry: GeoJSON.Geometry,
+): boolean {
+  if (!tableExists(gp, tableName)) return false
+  const dao = gp.getFeatureDao(tableName)
+  const id = locId.trim()
+  const matches = dao.queryForAllEq('loc_id', id)
+  if (matches.length === 0) return false
+  const props = { ...matches[0] }
+  for (const row of matches) {
+    const pk = row.id ?? row.fid
+    if (pk !== undefined && pk !== null) dao.deleteById(pk)
+  }
+  const { geom: _g, geometry: _geo, ...rest } = props
+  gp.addGeoJSONFeatureToGeoPackageWithFeatureDaoAndSrs(
+    {
+      type: 'Feature',
+      properties: rest as GeoJSON.GeoJsonProperties,
+      geometry,
+    },
+    dao,
+    dao.srs,
+    true,
+  )
+  return true
+}
+
+export async function importGeoJsonTable(
+  gp: GeoPackage,
+  tableName: string,
+  kind: LayerKind,
+  crs: CrsName,
+  collection: GeoJSON.FeatureCollection,
+): Promise<void> {
+  await ensureFeatureTable(gp, tableName, kind, crs)
+  const normalized = collection.features.map((feature) => {
+    const locId = locIdFromProperties(feature.properties)
+    const geometry = feature.geometry
+    if (!locId || !geometry) return null
+    const props = propertiesForGpkgInsert(locId, metaFromFlatAndFeature(feature.properties, locId))
+    return featureForInsert(locId, geometry, props)
+  })
+  const valid = normalized.filter((f): f is GeoJSON.Feature => Boolean(f))
+  if (valid.length === 0) return
+  await gp.addGeoJSONFeaturesToGeoPackage(valid, tableName, true)
+}
+
+function metaFromFlatAndFeature(
+  properties: GeoJSON.GeoJsonProperties,
+  locId: string,
+): Partial<Record<string, string>> {
+  const flat: Partial<Record<string, string>> = { bezeichnung: locId }
+  if (!properties || typeof properties !== 'object') return flat
+  const src = properties as Record<string, unknown>
+  for (const key of ['bezeichnung', 'kategorie', 'status', 'kennzeichen', 'pruefdatum', 'notes'] as const) {
+    if (src[key] != null) flat[key] = String(src[key])
+  }
+  if (typeof src.status === 'string' && src.status) flat.status = src.status
+  return flat
+}
+
+export function layerTableName(layerId: string, explicit?: string): string {
+  return sanitizeGpkgTableName(explicit?.trim() || layerId)
+}

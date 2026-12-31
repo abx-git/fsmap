@@ -114,15 +114,18 @@ function parsePlanImage(value: unknown): PlanImageConfig | undefined {
 function parseLayer(value: unknown, index: number): MapLayerConfig | null {
   if (!isRecord(value)) return null
   const id = asString(value.id).trim() || `layer-${index + 1}`
-  const file = asString(value.file).trim()
-  if (!file) return null
+  const file = asString(value.file).trim() || 'data.gpkg'
+  const table = asString(value.table).trim() || undefined
+  const idPrefix =
+    asString(value.idPrefix).trim() || asString(value.rbasePrefix).trim() || undefined
   return {
     id,
     label: asString(value.label, id),
     file,
+    ...(table ? { table } : {}),
     type: parseLayerKind(value.type),
     visible: asBoolean(value.visible, true),
-    rbasePrefix: asString(value.rbasePrefix).trim() || undefined,
+    ...(idPrefix ? { idPrefix, rbasePrefix: idPrefix } : {}),
     styleField: asString(value.styleField).trim() || undefined,
     styleMap: parseStyleMap(value.styleMap),
     style: parseStyleRule(value.style),
@@ -180,9 +183,12 @@ export function parseMapConfig(raw: unknown, mapDir = defaultMapDir()): MapConfi
     basemap = defaultBasemapForCrs(crs)
   }
 
+  const geopackage = asString(raw.geopackage).trim() || 'data.gpkg'
+
   return {
     version,
     title: asString(raw.title, 'Lageplan'),
+    geopackage,
     crs,
     center,
     initialZoom: asNumber(raw.initialZoom, 18),
