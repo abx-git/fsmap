@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FolderOpen, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { DetailPanel } from './components/DetailPanel'
 import { BasemapControl } from './components/BasemapControl'
@@ -139,12 +139,17 @@ export default function App() {
     [fs],
   )
 
+  const openWorkspaceRef = useRef(openWorkspace)
+  const refreshLocRef = useRef(refreshLoc)
+  openWorkspaceRef.current = openWorkspace
+  refreshLocRef.current = refreshLoc
+
   useEffect(() => {
     if (!embedBoot) {
       void (async () => {
         const restored = await loadRootHandle()
         if (restored && (await queryReadAccess(restored))) {
-          await openWorkspace(workspaceFromHandle(restored))
+          await openWorkspaceRef.current(workspaceFromHandle(restored))
         }
       })()
       return
@@ -161,11 +166,15 @@ export default function App() {
             await withPerm.requestPermission({ mode: 'readwrite' })
           }
           await persistRootHandle(handle)
-          await openWorkspace(workspaceFromHandle(handle), locId ?? embedBoot.locId)
+          await openWorkspaceRef.current(
+            workspaceFromHandle(handle),
+            locId ?? embedBoot.locId,
+          )
         })()
       },
-      onMutated: (locId) => {
-        void refreshLoc(locId)
+      onMutated: (locId, reason) => {
+        if (reason === 'basemap') return
+        void refreshLocRef.current(locId)
       },
       onOpenLoc: (locId) => {
         setSelectedLocId(locId)
@@ -173,7 +182,7 @@ export default function App() {
         setPanelOpen(true)
       },
     })
-  }, [openWorkspace, refreshLoc])
+  }, [])
 
   const handlePick = async () => {
     try {

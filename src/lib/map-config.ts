@@ -133,8 +133,8 @@ export function parseMapConfig(raw: unknown, mapDir = defaultMapDir()): MapConfi
   let basemap: BasemapId
   let localTiles: boolean
   if (usesLegacyLocalTilesOnly(raw)) {
-    basemap = 'localTiles'
-    localTiles = true
+    basemap = defaultBasemapForCrs(crs)
+    localTiles = false
   } else {
     basemap = parseBasemapId(raw.basemap) ?? defaultBasemapForCrs(crs)
     localTiles = asBoolean(raw.localTiles, false)

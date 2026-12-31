@@ -84,7 +84,7 @@ export function defaultBasemapForCrs(crs: CrsName): BasemapId {
   return crs === 'Simple' ? 'none' : 'osm'
 }
 
-/** Alte Projekte ohne `basemap`: weiterhin nur lokale Kacheln. */
+/** Projekte ohne `basemap`/`localTiles` (vor Basemap-Feld). */
 export function usesLegacyLocalTilesOnly(raw: Record<string, unknown>): boolean {
   return raw.basemap === undefined && raw.localTiles === undefined
 }

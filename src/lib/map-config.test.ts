@@ -35,10 +35,10 @@ describe('parseMapConfig', () => {
     expect(() => parseMapConfig({ version: 2 })).toThrow(/Version/)
   })
 
-  it('defaults legacy maps to local tiles only', () => {
+  it('defaults legacy maps without basemap fields to web basemap for CRS', () => {
     const config = parseMapConfig({ version: 1, title: 'Alt', crs: 'EPSG3857', layers: [] })
-    expect(config.basemap).toBe('localTiles')
-    expect(config.localTiles).toBe(true)
+    expect(config.basemap).toBe('osm')
+    expect(config.localTiles).toBe(false)
   })
 
   it('reads basemap and optional local tile extra', () => {
