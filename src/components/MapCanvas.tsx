@@ -18,7 +18,7 @@ import { createPlanImageOverlay } from '../lib/plan-image-layer'
 import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
 import { geoJsonFromLeafletLayer } from '../lib/map-geometry'
-import { enableGeometryEditing } from '../lib/map-layer-edit'
+import { enableGeometryEditing, layerContainsRoot } from '../lib/map-layer-edit'
 import type { WorkspaceFs } from '../lib/workspace-fs'
 
 type MapCanvasProps = {
@@ -104,6 +104,8 @@ export function MapCanvas({
   const onSelectRef = useRef(onSelectLoc)
   const onDrawCreatedRef = useRef(onDrawCreated)
   const onGeometryEditedRef = useRef(onGeometryEdited)
+  const recordsRef = useRef(records)
+  recordsRef.current = records
   const geometrySaveTimerRef = useRef<number | null>(null)
   const fittedRef = useRef(false)
   const savedViewRef = useRef<SavedMapView | null>(null)
@@ -321,7 +323,7 @@ export function MapCanvas({
             feature.properties && typeof feature.properties.locId === 'string'
               ? feature.properties.locId
               : ''
-          const record = locId ? records.get(locId) : undefined
+          const record = locId ? recordsRef.current.get(locId) : undefined
           const style = resolveStyle(layer.config, feature, record)
           return L.circleMarker(latlng, {
             ...toPathOptions(style),
@@ -334,7 +336,7 @@ export function MapCanvas({
             feature.properties && typeof feature.properties.locId === 'string'
               ? feature.properties.locId
               : ''
-          const record = locId ? records.get(locId) : undefined
+          const record = locId ? recordsRef.current.get(locId) : undefined
           return toPathOptions(resolveStyle(layer.config, feature, record))
         },
         onEachFeature: (feature, leafletLayer) => {
@@ -344,7 +346,7 @@ export function MapCanvas({
               : ''
           if (!locId) return
           features.set(locId, leafletLayer)
-          const record = records.get(locId)
+          const record = recordsRef.current.get(locId)
           leafletLayer.bindTooltip(tooltipHtml(record, locId, layer.config.label), {
             sticky: true,
             direction: 'top',
@@ -377,7 +379,7 @@ export function MapCanvas({
       fittedRef.current = true
       savedViewRef.current = savedViewFromMap(map)
     }
-  }, [loaded.layers, records, visibleLayers, mapReady, focusLocId, basemap, loaded.config])
+  }, [loaded.layers, visibleLayers, mapReady, focusLocId, basemap, loaded.config])
 
   useEffect(() => {
     const map = mapRef.current
@@ -396,18 +398,23 @@ export function MapCanvas({
         if (!feature) continue
         const record = records.get(locId)
         const style = resolveStyle(layer.config, feature, record)
-        if (leafletLayer instanceof L.Path) {
-          leafletLayer.setStyle(toPathOptions(style))
-          if (leafletLayer instanceof L.CircleMarker) {
-            leafletLayer.setRadius(style.radius ?? 8)
+        const applyStyleToPath = (path: L.Path) => {
+          path.setStyle(toPathOptions(style))
+          if (path instanceof L.CircleMarker) {
+            path.setRadius(style.radius ?? 8)
           }
-        }
-        leafletLayer.setTooltipContent(tooltipHtml(record, locId, layer.config.label))
-        if (leafletLayer instanceof L.Path) {
-          leafletLayer.setStyle({
+          path.setStyle({
             weight: locId === selectedLocId ? 4 : (style.weight ?? 2),
           })
         }
+        if (leafletLayer instanceof L.LayerGroup) {
+          leafletLayer.eachLayer((child) => {
+            if (child instanceof L.Path) applyStyleToPath(child)
+          })
+        } else if (leafletLayer instanceof L.Path) {
+          applyStyleToPath(leafletLayer)
+        }
+        leafletLayer.setTooltipContent(tooltipHtml(record, locId, layer.config.label))
       }
     }
   }, [loaded.layers, records, selectedLocId, visibleLayers, mapReady])
@@ -502,11 +509,11 @@ export function MapCanvas({
 
     const onEditMove = (event: L.LeafletEvent) => {
       const layer = (event as L.DrawEvents.EditMove).layer
-      if (layer === targetLayer) queueSave()
+      if (layerContainsRoot(targetLayer, layer)) queueSave()
     }
     const onEditVertex = (event: L.LeafletEvent) => {
       const poly = (event as L.DrawEvents.EditVertex).poly
-      if (poly === targetLayer) queueSave()
+      if (layerContainsRoot(targetLayer, poly)) queueSave()
     }
 
     map.on(L.Draw.Event.EDITMOVE, onEditMove)
@@ -521,7 +528,7 @@ export function MapCanvas({
       }
       disableEditing()
     }
-  }, [canEdit, drawTool, selectedLocId, mapReady])
+  }, [canEdit, drawTool, selectedLocId, mapReady, loaded.layers])
 
   return <div ref={containerRef} className="h-full w-full" />
 }

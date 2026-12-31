@@ -141,9 +141,9 @@ export function LayerManagePanel({
                     ))}
                   </div>
                   <p className="px-1 text-[10px] leading-snug text-zinc-500">
-                    Zeichnung legt GeoJSON-Objekt plus r-base-Ordner mit meta.json an. Ausgewähltes
-                    Objekt in der Karte per Griffen verschieben bzw. Eckpunkte ziehen (speichert in
-                    die Ebene). Multipolygone weiterhin per GeoJSON pflegen.
+                    Zeichnung legt GeoJSON-Objekt plus r-base-Ordner mit meta.json an. Objekt in der
+                    Karte anklicken (Suchfeld/Panel), dann Griff verschieben oder Eckpunkte ziehen —
+                    speichert automatisch in die Ebene (auch Mehrfachflächen).
                   </p>
                 </div>
               )}
