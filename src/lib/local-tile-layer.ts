@@ -2,8 +2,7 @@ import L from 'leaflet'
 import type { WorkspaceFs } from './workspace-fs'
 import { mapJoin } from './load-map'
 
-const TRANSPARENT_PIXEL =
-  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+const EMPTY_TILE_CLASS = 'fsmap-tile-empty'
 
 export type LocalTileLayerOptions = L.TileLayerOptions & {
   fs: WorkspaceFs
@@ -35,28 +34,28 @@ export class LocalTileLayer extends L.TileLayer {
     img.alt = ''
     img.setAttribute('role', 'presentation')
 
-    const finish = (error?: Error) => {
-      done(error, img)
+    const markEmpty = () => {
+      img.classList.add(EMPTY_TILE_CLASS)
+      done(undefined, img)
     }
-
-    L.DomEvent.on(img, 'load', () => finish())
-    L.DomEvent.on(img, 'error', () => {
-      this.revoke(img)
-      img.src = TRANSPARENT_PIXEL
-    })
 
     void this.readTile(coords)
       .then((blob) => {
         if (!blob) {
-          img.src = TRANSPARENT_PIXEL
+          markEmpty()
           return
         }
         const url = URL.createObjectURL(blob)
         this.objectUrls.set(img, url)
+        L.DomEvent.on(img, 'load', () => done(undefined, img))
+        L.DomEvent.on(img, 'error', () => {
+          this.revoke(img)
+          markEmpty()
+        })
         img.src = url
       })
       .catch(() => {
-        img.src = TRANSPARENT_PIXEL
+        markEmpty()
       })
 
     return img

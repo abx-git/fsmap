@@ -6,6 +6,7 @@ import type { BasemapId, DatasetRecord, LoadedMap } from '../types'
 import { basemapDefinition } from '../lib/basemaps'
 import { addWebBasemapLayer } from '../lib/web-basemap-layer'
 import { createLocalTileLayer } from '../lib/local-tile-layer'
+import { hasLocalTileFiles } from '../lib/local-tiles-detect'
 import { createPlanImageOverlay } from '../lib/plan-image-layer'
 import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
@@ -29,6 +30,7 @@ type MapCanvasProps = {
   drawTool?: DrawTool
   onDrawCreated?: (layer: L.Layer) => void
   onGeometryEdited?: (locId: string, geometry: GeoJSON.Geometry) => void
+  onLocalTilesAvailability?: (available: boolean) => void
 }
 
 type LayerBundle = {
@@ -82,6 +84,7 @@ export function MapCanvas({
   drawTool = null,
   onDrawCreated,
   onGeometryEdited,
+  onLocalTilesAvailability,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
@@ -132,21 +135,6 @@ export function MapCanvas({
       addWebBasemapLayer(map, basemap, loaded.config.crs, loaded.config.maxZoom)
     }
 
-    if (localTiles || basemap === 'localTiles') {
-      const tiles = createLocalTileLayer({
-        fs,
-        mapDir: loaded.config.mapDir,
-        tileFormat: loaded.config.tileFormat,
-        minZoom: loaded.config.minZoom,
-        maxZoom: loaded.config.maxZoom,
-        maxNativeZoom: loaded.config.maxNativeZoom,
-        tileSize: 256,
-        errorTileUrl:
-          'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
-      })
-      tiles.addTo(map)
-    }
-
     mapRef.current = map
     const bundles = new Map<string, LayerBundle>()
     bundlesRef.current = bundles
@@ -166,6 +154,51 @@ export function MapCanvas({
       setMapReady(false)
     }
   }, [fs, loaded.config.crs, loaded.config.center, loaded.config.initialZoom, loaded.config.minZoom, loaded.config.maxZoom, loaded.config.mapDir, loaded.config.tileFormat, loaded.config.maxNativeZoom, basemap, localTiles])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    const wantLocal = localTiles || basemap === 'localTiles'
+    let cancelled = false
+    let tileLayer: ReturnType<typeof createLocalTileLayer> | null = null
+
+    void (async () => {
+      const available = await hasLocalTileFiles(
+        fs,
+        loaded.config.mapDir,
+        loaded.config.tileFormat,
+      )
+      if (cancelled || mapRef.current !== map) return
+      onLocalTilesAvailability?.(available)
+      if (!wantLocal || !available) return
+      tileLayer = createLocalTileLayer({
+        fs,
+        mapDir: loaded.config.mapDir,
+        tileFormat: loaded.config.tileFormat,
+        minZoom: loaded.config.minZoom,
+        maxZoom: loaded.config.maxZoom,
+        maxNativeZoom: loaded.config.maxNativeZoom,
+        tileSize: 256,
+      })
+      tileLayer.addTo(map)
+    })()
+
+    return () => {
+      cancelled = true
+      if (tileLayer) map.removeLayer(tileLayer)
+    }
+  }, [
+    fs,
+    mapReady,
+    basemap,
+    localTiles,
+    onLocalTilesAvailability,
+    loaded.config.mapDir,
+    loaded.config.tileFormat,
+    loaded.config.minZoom,
+    loaded.config.maxZoom,
+    loaded.config.maxNativeZoom,
+  ])
 
   useEffect(() => {
     const map = mapRef.current

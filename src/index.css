@@ -24,6 +24,13 @@ body,
 
 .leaflet-tile {
   outline: 1px solid transparent;
+  background: transparent;
+}
+
+/* Fehlende lokale Kacheln: kein 1×1-Pixel hochskalieren (sonst weiße Flächen über der Basemap). */
+.leaflet-tile.fsmap-tile-empty {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .fsmap-label {

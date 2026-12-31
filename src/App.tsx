@@ -74,6 +74,7 @@ export default function App() {
   const [basemap, setBasemap] = useState<BasemapId>('osm')
   const [localTiles, setLocalTiles] = useState(false)
   const [savingBasemap, setSavingBasemap] = useState(false)
+  const [localTilesAvailable, setLocalTilesAvailable] = useState<boolean | undefined>(undefined)
   const [configPath, setConfigPath] = useState<string | null>(null)
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
   const [drawTool, setDrawTool] = useState<DrawTool>(null)
@@ -585,6 +586,7 @@ export default function App() {
             drawTool={drawTool}
             onDrawCreated={handleDrawCreated}
             onGeometryEdited={handleGeometryEdited}
+            onLocalTilesAvailability={setLocalTilesAvailable}
           />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-col gap-2 p-3 md:flex-row md:items-start md:justify-end md:flex-wrap">
             <div className="flex w-full flex-col gap-2 md:mr-auto md:max-w-md md:flex-1">
@@ -597,6 +599,7 @@ export default function App() {
               planImage={loaded.config.planImage}
               canPersist={canPersistBasemap}
               saving={savingBasemap}
+              localTilesAvailable={localTilesAvailable}
               onChange={handleBasemapChange}
               onCrsChange={handleCrsChange}
               onPlanImageChange={persistPlanImage}

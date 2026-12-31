@@ -10,6 +10,7 @@ type BasemapControlProps = {
   planImage?: PlanImageConfig
   canPersist: boolean
   saving?: boolean
+  localTilesAvailable?: boolean
   onChange: (next: { basemap: BasemapId; localTiles: boolean }) => void
   onCrsChange: (nextCrs: CrsName) => void
   onPlanImageChange: (spec: PlanImageConfig) => void
@@ -23,6 +24,7 @@ export function BasemapControl({
   planImage,
   canPersist,
   saving,
+  localTilesAvailable,
   onChange,
   onCrsChange,
   onPlanImageChange,
@@ -103,6 +105,12 @@ export function BasemapControl({
               />
               <span>Lokale Kacheln (Extra)</span>
             </label>
+          )}
+          {showLocalExtra && localTiles && localTilesAvailable === false && (
+            <p className="text-[10px] leading-snug text-amber-800">
+              Keine Kacheln unter <code className="text-[10px]">tiles/</code> gefunden — Häkchen
+              entfernen oder Ordner befüllen, sonst stört nichts die Basemap.
+            </p>
           )}
           {crs === 'Simple' && basemap === 'planImage' && (
             <div className="space-y-1.5">
