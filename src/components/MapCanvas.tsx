@@ -4,6 +4,7 @@ import 'leaflet-draw'
 import type { DrawTool } from '../lib/layer-data'
 import type { BasemapId, DatasetRecord, LoadedMap } from '../types'
 import { basemapDefinition } from '../lib/basemaps'
+import { addWebBasemapLayer } from '../lib/web-basemap-layer'
 import { createLocalTileLayer } from '../lib/local-tile-layer'
 import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
@@ -99,9 +100,17 @@ export function MapCanvas({
     const webBasemap = basemapDefinition(basemap)
     const showAttribution = Boolean(webBasemap?.url)
 
+    const useWebBasemap = Boolean(
+      webBasemap?.url && webBasemap.crs.includes(loaded.config.crs),
+    )
+    const effectiveMinZoom =
+      useWebBasemap && loaded.config.crs === 'EPSG3857'
+        ? Math.min(loaded.config.minZoom, 2)
+        : loaded.config.minZoom
+
     const map = L.map(container, {
       crs,
-      minZoom: loaded.config.minZoom,
+      minZoom: effectiveMinZoom,
       maxZoom: loaded.config.maxZoom,
       zoomControl: false,
       attributionControl: showAttribution,
@@ -109,11 +118,8 @@ export function MapCanvas({
     L.control.zoom({ position: 'bottomleft' }).addTo(map)
     map.setView(loaded.config.center, loaded.config.initialZoom)
 
-    if (webBasemap?.url && webBasemap.crs.includes(loaded.config.crs)) {
-      L.tileLayer(webBasemap.url, {
-        attribution: webBasemap.attribution,
-        maxZoom: loaded.config.maxZoom,
-      }).addTo(map)
+  if (useWebBasemap) {
+      addWebBasemapLayer(map, basemap, loaded.config.crs, loaded.config.maxZoom)
     }
 
     if (localTiles || basemap === 'localTiles') {

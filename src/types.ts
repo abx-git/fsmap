@@ -1,7 +1,15 @@
 export type CrsName = 'EPSG3857' | 'Simple'
 
 /** `localTiles` = nur lokale XYZ-Kacheln (Legacy-Default ohne Feld). */
-export type BasemapId = 'none' | 'osm' | 'cartoLight' | 'cartoDark' | 'localTiles'
+export type BasemapId =
+  | 'none'
+  | 'osm'
+  | 'cartoLight'
+  | 'cartoDark'
+  | 'opentopomap'
+  | 'esriImagery'
+  | 'esriStreet'
+  | 'localTiles'
 
 export type LayerKind = 'polygon' | 'multipolygon' | 'point' | 'line'
 

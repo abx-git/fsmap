@@ -6,6 +6,7 @@ export type BasemapDefinition = {
   url: string
   attribution: string
   crs: CrsName[]
+  subdomains?: string | string[]
 }
 
 export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
@@ -30,14 +31,16 @@ export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     crs: ['EPSG3857'],
+    subdomains: 'abc',
   },
   {
     id: 'cartoLight',
-    label: 'Carto Positron',
+    label: 'Carto Positron (hell)',
     url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
     crs: ['EPSG3857'],
+    subdomains: 'abcd',
   },
   {
     id: 'cartoDark',
@@ -45,6 +48,30 @@ export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
     url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+    crs: ['EPSG3857'],
+    subdomains: 'abcd',
+  },
+  {
+    id: 'opentopomap',
+    label: 'OpenTopoMap',
+    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    attribution:
+      '&copy; OpenStreetMap &copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
+    crs: ['EPSG3857'],
+    subdomains: 'abc',
+  },
+  {
+    id: 'esriImagery',
+    label: 'Esri Weltbild (Satellit)',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri',
+    crs: ['EPSG3857'],
+  },
+  {
+    id: 'esriStreet',
+    label: 'Esri Straßenkarte',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri',
     crs: ['EPSG3857'],
   },
 ]

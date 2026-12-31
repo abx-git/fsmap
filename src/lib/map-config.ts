@@ -39,6 +39,9 @@ function parseBasemapId(value: unknown): BasemapId | null {
     raw === 'osm' ||
     raw === 'cartoLight' ||
     raw === 'cartoDark' ||
+    raw === 'opentopomap' ||
+    raw === 'esriImagery' ||
+    raw === 'esriStreet' ||
     raw === 'localTiles'
   ) {
     return raw

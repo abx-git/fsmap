@@ -23,8 +23,10 @@ import {
 } from './lib/layer-data'
 import { geoJsonFromLeafletLayer } from './lib/map-geometry'
 import { patchMapConfigBasemap } from './lib/save-map-config'
+import { LayerCreateDialog } from './components/LayerCreateDialog'
 import type { LayerKind } from './types'
 import L from 'leaflet'
+import { queryWriteAccess } from './lib/workspace'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
 import { collectHits, filterHits } from './lib/search'
 import type { BasemapId, DatasetRecord, FeatureHit, LoadedMap } from './types'
@@ -62,6 +64,8 @@ export default function App() {
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
   const [drawTool, setDrawTool] = useState<DrawTool>(null)
   const [dataBusy, setDataBusy] = useState(false)
+  const [writeAccess, setWriteAccess] = useState(false)
+  const [layerDialogOpen, setLayerDialogOpen] = useState(false)
 
   const hits = useMemo(
     () => (loaded ? collectHits(loaded.layers, records) : []),
@@ -69,8 +73,13 @@ export default function App() {
   )
   const filtered = useMemo(() => filterHits(hits, query), [hits, query])
 
-  const applyLoaded = useCallback((nextFs: WorkspaceFs, next: LoadedMap, locId?: string | null) => {
+  const applyLoaded = useCallback(async (nextFs: WorkspaceFs, next: LoadedMap, locId?: string | null) => {
     setFs(nextFs)
+    if (nextFs.rootHandle) {
+      setWriteAccess(await queryWriteAccess(nextFs.rootHandle))
+    } else {
+      setWriteAccess(false)
+    }
     setLoaded(next)
     setRecords(new Map(next.records))
     const vis: Record<string, boolean> = {}
@@ -99,7 +108,7 @@ export default function App() {
       setError(null)
       try {
         const next = await loadMapWorkspace(nextFs)
-        applyLoaded(nextFs, next, locId)
+        await applyLoaded(nextFs, next, locId)
         setWaitingHost(false)
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
@@ -144,8 +153,16 @@ export default function App() {
     notifyHostReady(embedBoot.parentOrigin)
     return attachHostListener(embedBoot.parentOrigin, {
       onRoot: (handle, locId) => {
-        void persistRootHandle(handle)
-        void openWorkspace(workspaceFromHandle(handle), locId ?? embedBoot.locId)
+        void (async () => {
+          const withPerm = handle as FileSystemDirectoryHandle & {
+            requestPermission?: (d: { mode: 'readwrite' }) => Promise<PermissionState>
+          }
+          if (withPerm.requestPermission) {
+            await withPerm.requestPermission({ mode: 'readwrite' })
+          }
+          await persistRootHandle(handle)
+          await openWorkspace(workspaceFromHandle(handle), locId ?? embedBoot.locId)
+        })()
       },
       onMutated: (locId) => {
         void refreshLoc(locId)
@@ -191,48 +208,48 @@ export default function App() {
   }
 
   const canPersistBasemap = Boolean(
-    fs && fs.kind === 'handle' && fs.writeText && configPath && loaded,
+    fs && fs.kind === 'handle' && fs.writeText && writeAccess && configPath && loaded,
   )
   const canEditData = canPersistBasemap
 
   const reloadWorkspace = useCallback(async () => {
     if (!fs) return
     const next = await loadMapWorkspace(fs)
-    applyLoaded(fs, next)
+    await applyLoaded(fs, next)
   }, [fs, applyLoaded])
 
   const handleAddLayer = () => {
-    if (!canEditData || !fs || !loaded || !configPath) return
-    const label = window.prompt('Name der neuen Ebene:')
-    if (label === null || !label.trim()) return
-    const kindInput = window.prompt(
-      'Geometrietyp:\n1 = Punkte\n2 = Linien\n3 = Flächen / Multipolygone\n\nNummer:',
-      '3',
-    )
-    const kindMap: Record<string, LayerKind> = {
-      '1': 'point',
-      '2': 'line',
-      '3': 'polygon',
-      point: 'point',
-      line: 'line',
-      polygon: 'polygon',
-      multipolygon: 'multipolygon',
+    if (!canEditData || !fs || !loaded || !configPath) {
+      setError(
+        writeAccess
+          ? 'Ebene anlegen: Workspace mit Schreibzugriff erforderlich.'
+          : 'Ebene anlegen: Bitte Schreibzugriff für den Workspace erlauben (Browser-Abfrage oder Ordner neu wählen).',
+      )
+      return
     }
-    const type = kindMap[kindInput?.trim().toLowerCase() ?? ''] ?? 'polygon'
-    const prefix = window.prompt('r-base-Präfix für neue locIds (z. B. SPL, FWS):', 'OBJ') ?? ''
+    setLayerDialogOpen(true)
+  }
+
+  const submitNewLayer = (value: { label: string; type: LayerKind; rbasePrefix: string }) => {
+    if (!fs || !loaded || !configPath) return
     void (async () => {
       setDataBusy(true)
       try {
         const configs = loaded.layers.map((l) => l.config)
         const created = newLayerConfig(configs, {
-          label: label.trim(),
-          type,
-          rbasePrefix: prefix.trim() || undefined,
+          label: value.label,
+          type: value.type,
+          rbasePrefix: value.rbasePrefix,
         })
-        if (fs.mkdir) await fs.mkdir(`${loaded.config.mapDir}/layers`)
+        const mapDir = loaded.config.mapDir.replace(/^\/+|\/+$/g, '')
+        if (fs.mkdir) {
+          await fs.mkdir(mapDir)
+          await fs.mkdir(`${mapDir}/layers`)
+        }
         await ensureEmptyLayerFile(fs, loaded.config.mapDir, created.file)
         await writeMapConfigLayers(fs, configPath, [...configs, created])
         if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'layer')
+        setLayerDialogOpen(false)
         await reloadWorkspace()
         setActiveLayerId(created.id)
       } catch (err) {
@@ -398,6 +415,18 @@ export default function App() {
           {error}
         </p>
       )}
+      {!writeAccess && fs?.kind === 'handle' && (
+        <p className="shrink-0 border-b border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-900">
+          Nur Lesezugriff — Basemap und Ebenen sind in der Vorschau änderbar; zum Speichern Schreibzugriff
+          erlauben oder den Workspace-Ordner mit Schreibrechten erneut öffnen.
+        </p>
+      )}
+      <LayerCreateDialog
+        open={layerDialogOpen}
+        busy={dataBusy}
+        onCancel={() => setLayerDialogOpen(false)}
+        onSubmit={submitNewLayer}
+      />
 
       <div className="relative flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
