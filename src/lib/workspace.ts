@@ -156,6 +156,16 @@ export function workspaceFromHandle(handle: FileSystemDirectoryHandle): Workspac
       await writable.write(contents)
       await writable.close()
     },
+    async writeBlob(relPath, contents) {
+      const parts = splitPath(relPath)
+      const name = parts.pop()
+      if (!name) throw new Error('Ungültiger Pfad.')
+      const dir = await directoryAt(handle, parts)
+      const file = await dir.getFileHandle(name, { create: true })
+      const writable = await file.createWritable()
+      await writable.write(contents)
+      await writable.close()
+    },
     async mkdir(relPath) {
       const parts = splitPath(relPath)
       if (!parts.length) return

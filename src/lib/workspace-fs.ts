@@ -12,5 +12,6 @@ export type WorkspaceFs = {
   listNames(relPath: string): Promise<DirEntry[]>
   existsDir(relPath: string): Promise<boolean>
   writeText?(relPath: string, contents: string): Promise<void>
+  writeBlob?(relPath: string, contents: Blob): Promise<void>
   mkdir?(relPath: string): Promise<void>
 }

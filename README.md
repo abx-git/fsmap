@@ -34,7 +34,7 @@ Workspace-Stamm/
     layers/hydranten.geojson
 ```
 
-`map.config.json` folgt dem Schema in der Projektbeschreibung. `crs` darf `EPSG3857` oder `Simple` sein. **`basemap`** (z. B. `osm`, `cartoLight`, `none`) setzt den Hintergrund; **`localTiles`: true** schaltet zusätzlich `_map/tiles/` ein. Fehlen beide Felder, verhält sich fsmap wie bisher (nur lokale Kacheln). Der Kartenordner heißt standardmäßig `_map` und lässt sich über `fsmap.config.json` oder `VITE_MAP_DIR` ändern.
+`map.config.json` folgt dem Schema in der Projektbeschreibung. `crs` darf `EPSG3857` oder `Simple` sein. **`basemap`** (z. B. `osm`, `cartoLight`, `none`, bei Simple auch `planImage`) setzt den Hintergrund; **`localTiles`: true** schaltet zusätzlich `_map/tiles/` ein. Bei **`basemap`: `planImage`** und CRS Simple zeigt fsmap eine Bilddatei unter dem Kartenordner, z. B. `_map/plan/lageplan.png` (`planImage.file`, optional `planImage.bounds`). Fehlen `basemap`/`localTiles`, gilt für neue Geokoordinaten-Projekte OpenStreetMap. Der Kartenordner heißt standardmäßig `_map` und lässt sich über `fsmap.config.json` oder `VITE_MAP_DIR` ändern.
 
 Felder für `styleField` (z. B. `status`) liest fsmap aus `meta.json`, inklusive verschachteltem r-base-Block `data`.
 

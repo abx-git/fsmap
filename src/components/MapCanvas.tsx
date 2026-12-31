@@ -6,6 +6,7 @@ import type { BasemapId, DatasetRecord, LoadedMap } from '../types'
 import { basemapDefinition } from '../lib/basemaps'
 import { addWebBasemapLayer } from '../lib/web-basemap-layer'
 import { createLocalTileLayer } from '../lib/local-tile-layer'
+import { createPlanImageOverlay } from '../lib/plan-image-layer'
 import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
 import { geoJsonFromLeafletLayer } from '../lib/map-geometry'
@@ -165,6 +166,51 @@ export function MapCanvas({
       setMapReady(false)
     }
   }, [fs, loaded.config.crs, loaded.config.center, loaded.config.initialZoom, loaded.config.minZoom, loaded.config.maxZoom, loaded.config.mapDir, loaded.config.tileFormat, loaded.config.maxNativeZoom, basemap, localTiles])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    if (loaded.config.crs !== 'Simple' || basemap !== 'planImage') return
+    const spec = loaded.config.planImage
+    if (!spec?.file.trim()) return
+
+    let cancelled = false
+    let overlayRevoke: (() => void) | null = null
+  let overlayLayer: L.ImageOverlay | null = null
+
+    void (async () => {
+      try {
+        const result = await createPlanImageOverlay(fs, loaded.config.mapDir, spec)
+        if (cancelled || !result || mapRef.current !== map) {
+          result?.revoke()
+          return
+        }
+        result.layer.addTo(map)
+        overlayLayer = result.layer
+        overlayRevoke = result.revoke
+        if (!fittedRef.current && !focusLocId) {
+          map.fitBounds(result.layer.getBounds(), { padding: [28, 28] })
+          fittedRef.current = true
+        }
+      } catch {
+        /* fehlende Datei — Hinweis im Basemap-Panel */
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      if (overlayLayer) map.removeLayer(overlayLayer)
+      overlayRevoke?.()
+    }
+  }, [
+    fs,
+    mapReady,
+    basemap,
+    focusLocId,
+    loaded.config.crs,
+    loaded.config.mapDir,
+    loaded.config.planImage,
+  ])
 
   useEffect(() => {
     const map = mapRef.current

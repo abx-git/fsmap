@@ -41,6 +41,19 @@ describe('parseMapConfig', () => {
     expect(config.localTiles).toBe(false)
   })
 
+  it('reads plan image basemap for Simple', () => {
+    const config = parseMapConfig({
+      version: 1,
+      title: 'Plan',
+      crs: 'Simple',
+      basemap: 'planImage',
+      planImage: { file: 'plan/lageplan.png' },
+      layers: [],
+    })
+    expect(config.basemap).toBe('planImage')
+    expect(config.planImage?.file).toBe('plan/lageplan.png')
+  })
+
   it('reads basemap and optional local tile extra', () => {
     const config = parseMapConfig({
       version: 1,

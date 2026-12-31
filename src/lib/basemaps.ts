@@ -18,6 +18,13 @@ export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
     crs: ['EPSG3857', 'Simple'],
   },
   {
+    id: 'planImage',
+    label: 'Plan-Bild (eine Datei)',
+    url: '',
+    attribution: '',
+    crs: ['Simple'],
+  },
+  {
     id: 'none',
     label: 'Ohne Hintergrund',
     url: '',

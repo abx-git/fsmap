@@ -10,6 +10,8 @@ export type BasemapId =
   | 'esriImagery'
   | 'esriStreet'
   | 'localTiles'
+  /** Eine Bilddatei im Workspace (nur CRS Simple). */
+  | 'planImage'
 
 export type LayerKind = 'polygon' | 'multipolygon' | 'point' | 'line'
 
@@ -34,6 +36,12 @@ export type MapLayerConfig = {
   style?: StyleRule
 }
 
+/** Pfad relativ zu `mapDir`, Koordinaten [[y0,x0],[y1,x1]] in Simple-CRS (Lat=Y, Lng=X). */
+export type PlanImageConfig = {
+  file: string
+  bounds?: [[number, number], [number, number]]
+}
+
 export type MapConfig = {
   version: number
   title: string
@@ -49,6 +57,7 @@ export type MapConfig = {
   basemap: BasemapId
   /** Lokale XYZ-Kacheln aus `_map/tiles/` zusätzlich zur Basemap. */
   localTiles: boolean
+  planImage?: PlanImageConfig
   layers: MapLayerConfig[]
 }
 

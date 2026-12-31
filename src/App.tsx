@@ -24,14 +24,26 @@ import {
 } from './lib/layer-data'
 import { geoJsonFromLeafletLayer } from './lib/map-geometry'
 import { basemapAfterCrsChange } from './lib/map-crs'
-import { patchMapConfigBasemap, patchMapConfigCrs } from './lib/save-map-config'
+import {
+  patchMapConfigBasemap,
+  patchMapConfigCrs,
+  patchMapConfigPlanImage,
+  storePlanImageFile,
+} from './lib/save-map-config'
 import { LayerCreateDialog } from './components/LayerCreateDialog'
 import type { LayerKind } from './types'
 import L from 'leaflet'
 import { queryWriteAccess } from './lib/workspace'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
 import { collectHits, filterHits } from './lib/search'
-import type { BasemapId, CrsName, DatasetRecord, FeatureHit, LoadedMap } from './types'
+import type {
+  BasemapId,
+  CrsName,
+  DatasetRecord,
+  FeatureHit,
+  LoadedMap,
+  PlanImageConfig,
+} from './types'
 import type { WorkspaceFs } from './lib/workspace-fs'
 import {
   loadRootHandle,
@@ -376,6 +388,7 @@ export default function App() {
     crs: CrsName
     basemap: BasemapId
     localTiles: boolean
+    planImage?: PlanImageConfig
   }) => {
     setBasemap(next.basemap)
     setLocalTiles(next.localTiles)
@@ -388,6 +401,8 @@ export default function App() {
               crs: next.crs,
               basemap: next.basemap,
               localTiles: next.localTiles,
+              planImage:
+                next.planImage !== undefined ? next.planImage : prev.config.planImage,
             },
           }
         : prev,
@@ -396,13 +411,63 @@ export default function App() {
 
   const handleBasemapChange = (next: { basemap: BasemapId; localTiles: boolean }) => {
     if (!loaded) return
-    applyViewBackground({ crs: loaded.config.crs, basemap: next.basemap, localTiles: next.localTiles })
+    const planImage =
+      next.basemap === 'planImage'
+        ? (loaded.config.planImage ?? { file: 'plan/plan.png' })
+        : loaded.config.planImage
+    applyViewBackground({
+      crs: loaded.config.crs,
+      basemap: next.basemap,
+      localTiles: next.localTiles,
+      planImage,
+    })
     if (!canPersistBasemap || !fs || !configPath) return
     void (async () => {
       setSavingBasemap(true)
       try {
         await patchMapConfigBasemap(fs, configPath, loaded.config, next)
         if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'basemap')
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setSavingBasemap(false)
+      }
+    })()
+  }
+
+  const persistPlanImage = (spec: PlanImageConfig) => {
+    if (!loaded) return
+    applyViewBackground({
+      crs: loaded.config.crs,
+      basemap: 'planImage',
+      localTiles: false,
+      planImage: spec,
+    })
+    if (!canPersistBasemap || !fs || !configPath) return
+    void (async () => {
+      setSavingBasemap(true)
+      try {
+        await patchMapConfigPlanImage(fs, configPath, loaded.config, spec)
+        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'basemap')
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setSavingBasemap(false)
+      }
+    })()
+  }
+
+  const handlePlanImageFilePick = (file: File) => {
+    if (!loaded || !fs) return
+    if (!canPersistBasemap) {
+      setError('Plan-Bild speichern: Schreibzugriff auf den Workspace nötig.')
+      return
+    }
+    void (async () => {
+      setSavingBasemap(true)
+      try {
+        const spec = await storePlanImageFile(fs, loaded.config.mapDir, file)
+        persistPlanImage(spec)
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
       } finally {
@@ -418,6 +483,7 @@ export default function App() {
       crs: nextCrs,
       basemap: nextBasemap.basemap,
       localTiles: nextBasemap.localTiles,
+      planImage: loaded.config.planImage,
     })
     if (!canPersistBasemap || !fs || !configPath) return
     void (async () => {
@@ -528,10 +594,13 @@ export default function App() {
               crs={loaded.config.crs}
               basemap={basemap}
               localTiles={localTiles}
+              planImage={loaded.config.planImage}
               canPersist={canPersistBasemap}
               saving={savingBasemap}
               onChange={handleBasemapChange}
               onCrsChange={handleCrsChange}
+              onPlanImageChange={persistPlanImage}
+              onPlanImageFilePick={handlePlanImageFilePick}
             />
             <LayerManagePanel
               layers={loaded.layers.map((layer) => layer.config)}

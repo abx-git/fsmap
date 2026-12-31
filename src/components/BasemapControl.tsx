@@ -1,26 +1,32 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BASEMAP_DEFINITIONS, basemapIdsForCrs } from '../lib/basemaps'
 import { CRS_OPTIONS } from '../lib/map-crs'
-import type { BasemapId, CrsName } from '../types'
+import type { BasemapId, CrsName, PlanImageConfig } from '../types'
 
 type BasemapControlProps = {
   crs: CrsName
   basemap: BasemapId
   localTiles: boolean
+  planImage?: PlanImageConfig
   canPersist: boolean
   saving?: boolean
   onChange: (next: { basemap: BasemapId; localTiles: boolean }) => void
   onCrsChange: (nextCrs: CrsName) => void
+  onPlanImageChange: (spec: PlanImageConfig) => void
+  onPlanImageFilePick: (file: File) => void
 }
 
 export function BasemapControl({
   crs,
   basemap,
   localTiles,
+  planImage,
   canPersist,
   saving,
   onChange,
   onCrsChange,
+  onPlanImageChange,
+  onPlanImageFilePick,
 }: BasemapControlProps) {
   const [open, setOpen] = useState(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 768,
@@ -28,6 +34,10 @@ export function BasemapControl({
   const options = basemapIdsForCrs(crs)
   const showLocalExtra =
     basemap !== 'localTiles' && crs === 'EPSG3857'
+  const [planPath, setPlanPath] = useState(planImage?.file ?? '')
+  useEffect(() => {
+    setPlanPath(planImage?.file ?? '')
+  }, [planImage?.file])
 
   return (
     <div className="pointer-events-auto w-full rounded-lg border border-zinc-200 bg-white/95 p-2 shadow-md backdrop-blur md:w-64">
@@ -93,6 +103,43 @@ export function BasemapControl({
               />
               <span>Lokale Kacheln (Extra)</span>
             </label>
+          )}
+          {crs === 'Simple' && basemap === 'planImage' && (
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-medium text-zinc-600">
+                Plan-Bild (relativ zu Kartenordner)
+              </label>
+              <input
+                className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900"
+                value={planPath}
+                placeholder="plan/lageplan.png"
+                onChange={(e) => setPlanPath(e.target.value)}
+                onBlur={() => {
+                  const file = planPath.trim()
+                  if (file) onPlanImageChange({ file, bounds: planImage?.bounds })
+                }}
+              />
+              {canPersist && (
+                <label className="inline-flex cursor-pointer items-center rounded-md border border-zinc-300 px-2 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-50">
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (file) onPlanImageFilePick(file)
+                    }}
+                  />
+                  Bild in Workspace speichern…
+                </label>
+              )}
+              <p className="text-[10px] leading-snug text-zinc-500">
+                Lege alternativ manuell z. B. <code className="text-[10px]">_map/plan/plan.png</code>{' '}
+                ab. Ohne <code className="text-[10px]">bounds</code> in der Config gilt die
+                Bildgröße in Pixel-Koordinaten (0/0 oben links).
+              </p>
+            </div>
           )}
           {!canPersist && (
             <p className="text-[10px] leading-snug text-zinc-500">

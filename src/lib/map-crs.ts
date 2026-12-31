@@ -8,10 +8,17 @@ export function basemapAfterCrsChange(
   currentLocalTiles: boolean,
 ): { basemap: BasemapId; localTiles: boolean } {
   if (nextCrs === 'Simple') {
+    if (currentBasemap === 'planImage') {
+      return { basemap: 'planImage', localTiles: false }
+    }
     if (currentBasemap === 'localTiles' || (currentLocalTiles && currentBasemap !== 'none')) {
       return { basemap: 'localTiles', localTiles: true }
     }
     return { basemap: 'none', localTiles: false }
+  }
+
+  if (currentBasemap === 'planImage') {
+    return { basemap: 'osm', localTiles: false }
   }
 
   if (currentBasemap === 'localTiles') {

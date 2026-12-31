@@ -4,6 +4,7 @@ import type {
   LayerKind,
   MapConfig,
   MapLayerConfig,
+  PlanImageConfig,
   StyleRule,
 } from '../types'
 import { defaultBasemapForCrs, usesLegacyLocalTilesOnly } from './basemaps'
@@ -42,7 +43,8 @@ function parseBasemapId(value: unknown): BasemapId | null {
     raw === 'opentopomap' ||
     raw === 'esriImagery' ||
     raw === 'esriStreet' ||
-    raw === 'localTiles'
+    raw === 'localTiles' ||
+    raw === 'planImage'
   ) {
     return raw
   }
@@ -75,6 +77,38 @@ function parseStyleMap(value: unknown): Record<string, StyleRule> | undefined {
     if (parsed) out[key] = parsed
   }
   return Object.keys(out).length ? out : undefined
+}
+
+function parsePlanImageBounds(
+  value: unknown,
+): [[number, number], [number, number]] | undefined {
+  if (!Array.isArray(value) || value.length < 2) return undefined
+  const a = value[0]
+  const b = value[1]
+  if (
+    !Array.isArray(a) ||
+    !Array.isArray(b) ||
+    a.length < 2 ||
+    b.length < 2 ||
+    typeof a[0] !== 'number' ||
+    typeof a[1] !== 'number' ||
+    typeof b[0] !== 'number' ||
+    typeof b[1] !== 'number'
+  ) {
+    return undefined
+  }
+  return [
+    [a[0], a[1]],
+    [b[0], b[1]],
+  ]
+}
+
+function parsePlanImage(value: unknown): PlanImageConfig | undefined {
+  if (!isRecord(value)) return undefined
+  const file = asString(value.file).trim()
+  if (!file) return undefined
+  const bounds = parsePlanImageBounds(value.bounds)
+  return bounds ? { file, bounds } : { file }
 }
 
 function parseLayer(value: unknown, index: number): MapLayerConfig | null {
@@ -141,6 +175,11 @@ export function parseMapConfig(raw: unknown, mapDir = defaultMapDir()): MapConfi
     if (basemap === 'localTiles') localTiles = true
   }
 
+  const planImage = parsePlanImage(raw.planImage)
+  if (basemap === 'planImage' && crs !== 'Simple') {
+    basemap = defaultBasemapForCrs(crs)
+  }
+
   return {
     version,
     title: asString(raw.title, 'Lageplan'),
@@ -154,6 +193,7 @@ export function parseMapConfig(raw: unknown, mapDir = defaultMapDir()): MapConfi
     mapDir: asString(raw.mapDir, mapDir) || mapDir,
     basemap,
     localTiles,
+    planImage,
     layers,
   }
 }
