@@ -11,7 +11,6 @@ declare module 'virtual:pwa-register' {
 }
 
 interface ImportMetaEnv {
-  readonly VITE_RBASE_EMBED_ORIGIN?: string
   readonly VITE_MAP_DIR?: string
 }
 

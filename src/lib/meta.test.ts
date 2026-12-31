@@ -31,11 +31,7 @@ describe('recordLabel', () => {
       recordLabel(
         {
           locId: 'SPL-A04',
-          folderName: 'SPL-A04',
           meta: { locId: 'SPL-A04', kennzeichen: 'D-EXAM' },
-          source: 'gpkg',
-          raw: {},
-          attachments: [],
         },
         'SPL-A04',
       ),

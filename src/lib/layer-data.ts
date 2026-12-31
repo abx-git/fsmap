@@ -1,4 +1,4 @@
-import type { LayerKind, MapConfig, MapLayerConfig } from '../types'
+import type { FlatMeta, LayerKind, MapConfig, MapLayerConfig } from '../types'
 import type { WorkspaceFs } from './workspace-fs'
 import { mapJoin } from './load-map'
 import { DEFAULT_GPKG_FILE } from './gpkg/fsmap-gpkg'
@@ -12,38 +12,10 @@ import {
   ensureFeatureTable,
   insertFeature,
   updateFeatureGeometryInTable,
+  updateFeatureMetadataInTable,
 } from './gpkg/fsmap-gpkg'
 
 export type DrawTool = 'point' | 'line' | 'polygon' | null
-
-/** Optional: r-base-Ordner mit meta.json (nicht Teil der Karten-Stammdaten). */
-export async function createRBaseDatasetFolder(
-  fs: WorkspaceFs,
-  locId: string,
-  bezeichnung?: string,
-): Promise<void> {
-  if (!fs.mkdir || !fs.writeText) throw new Error('Schreibzugriff fehlt.')
-  const folder = locId.trim()
-  await fs.mkdir(folder)
-  await fs.writeText(`${folder}/meta.json`, defaultDatasetMetaJson(folder, bezeichnung ?? folder))
-}
-
-export function defaultDatasetMetaJson(locId: string, bezeichnung?: string): string {
-  const now = new Date().toISOString()
-  const id = locId.trim()
-  const doc = {
-    schemaVersion: 1,
-    locId: id,
-    bezeichnung: (bezeichnung ?? id).trim() || id,
-    kategorie: '',
-    lastModified: now,
-    notes: '',
-    tags: [] as string[],
-    files: [] as unknown[],
-    sync: { lastSyncedAt: null, remoteEtag: null },
-  }
-  return `${JSON.stringify(doc, null, 2)}\n`
-}
 
 /** Nächste locId zu einem Präfix (z. B. SPL → SPL-A09). */
 export function suggestLocIdForPrefix(prefix: string, existingIds: Iterable<string>): string {
@@ -81,12 +53,12 @@ function slugId(label: string): string {
 }
 
 function layerIdPrefix(layer: MapLayerConfig): string | undefined {
-  return layer.idPrefix?.trim() || layer.rbasePrefix?.trim() || undefined
+  return layer.idPrefix?.trim() || undefined
 }
 
 export function newLayerConfig(
   layers: MapLayerConfig[],
-  options: { label: string; type: LayerKind; rbasePrefix?: string; idPrefix?: string },
+  options: { label: string; type: LayerKind; idPrefix?: string },
 ): MapLayerConfig {
   const base = slugId(options.label) || 'ebene'
   let id = base
@@ -95,7 +67,7 @@ export function newLayerConfig(
     id = `${base}-${n}`
     n += 1
   }
-  const prefix = options.idPrefix?.trim() || options.rbasePrefix?.trim()
+  const prefix = options.idPrefix?.trim()
   return {
     id,
     label: options.label.trim() || id,
@@ -103,7 +75,7 @@ export function newLayerConfig(
     table: id.replace(/[^a-zA-Z0-9_]/g, '_'),
     type: options.type,
     visible: true,
-    ...(prefix ? { idPrefix: prefix.toUpperCase(), rbasePrefix: prefix.toUpperCase() } : {}),
+    ...(prefix ? { idPrefix: prefix.toUpperCase() } : {}),
   }
 }
 
@@ -192,6 +164,35 @@ export async function updateFeatureGeometry(
     for (const layer of config.layers) {
       const table = layerGpkgTable(layer)
       if (updateFeatureGeometryInTable(gp, table, id, geometry)) changed = true
+    }
+    if (!changed) throw new Error(`Objekt „${id}“ in keiner Ebene gefunden.`)
+    await writeWorkspaceGeoPackage(fs, config, gp)
+  } finally {
+    gp.close()
+  }
+}
+
+export async function updateFeatureMetadata(
+  fs: WorkspaceFs,
+  config: MapConfig,
+  locId: string,
+  fields: Partial<FlatMeta>,
+): Promise<void> {
+  const id = locId.trim()
+  if (!id) throw new Error('locId fehlt.')
+  const payload = {
+    bezeichnung: fields.bezeichnung != null ? String(fields.bezeichnung) : undefined,
+    kategorie: fields.kategorie != null ? String(fields.kategorie) : undefined,
+    status: fields.status != null ? String(fields.status) : undefined,
+    kennzeichen: fields.kennzeichen != null ? String(fields.kennzeichen) : undefined,
+    pruefdatum: fields.pruefdatum != null ? String(fields.pruefdatum) : undefined,
+    notes: fields.notes != null ? String(fields.notes) : undefined,
+  }
+  const gp = await readWorkspaceGeoPackage(fs, config)
+  try {
+    let changed = false
+    for (const layer of config.layers) {
+      if (updateFeatureMetadataInTable(gp, layerGpkgTable(layer), id, payload)) changed = true
     }
     if (!changed) throw new Error(`Objekt „${id}“ in keiner Ebene gefunden.`)
     await writeWorkspaceGeoPackage(fs, config, gp)

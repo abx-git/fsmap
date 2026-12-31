@@ -93,9 +93,7 @@ export function LayerManagePanel({
                   </div>
                   <p className="pl-6 text-[10px] text-zinc-500">
                     {KIND_LABEL[layer.type]}
-                    {layer.idPrefix || layer.rbasePrefix
-                      ? ` · ${layer.idPrefix ?? layer.rbasePrefix}`
-                      : ''}
+                    {layer.idPrefix ? ` · ${layer.idPrefix}` : ''}
                   </p>
                 </li>
               )
@@ -143,9 +141,9 @@ export function LayerManagePanel({
                     ))}
                   </div>
                   <p className="px-1 text-[10px] leading-snug text-zinc-500">
-                    Zeichnung speichert Geometrie und Stammdaten in der GeoPackage (
-                    {`data.gpkg`}). Objekt anklicken, dann verschieben oder Eckpunkte ziehen.
-                    r-base optional über den Tab im Seitenpanel.
+                    Zeichnung speichert Geometrie in der GeoPackage (
+                    {`data.gpkg`}). Stammdaten im Seitenpanel bearbeiten; Objekt anklicken und
+                    Ecken ziehen zum Geometrie-Edit.
                   </p>
                 </div>
               )}

@@ -15,7 +15,7 @@ function assignScalars(target: FlatMeta, source: Record<string, unknown>): void 
   }
 }
 
-/** Flatten r-base meta.json: top-level fields plus nested `data`. */
+/** Hilfsfunktion zum Einlesen verschachtelter JSON-Stammdaten (legacy / Tests). */
 export function flattenMeta(raw: unknown, folderName: string): FlatMeta {
   const src = isRecord(raw) ? raw : {}
   const flat: FlatMeta = {}

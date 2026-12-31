@@ -1,65 +1,51 @@
 import { useEffect, useState } from 'react'
-import { ExternalLink, FileText, X } from 'lucide-react'
-import type { DatasetRecord } from '../types'
-import type { WorkspaceFs } from '../lib/workspace-fs'
-import { RBaseEmbed } from './RBaseEmbed'
+import { X } from 'lucide-react'
+import type { DatasetRecord, FlatMeta } from '../types'
 
 type DetailPanelProps = {
   locId: string
   record: DatasetRecord | undefined
-  fs: WorkspaceFs
   onClose: () => void
-  onHostMutated: () => void
   canEdit?: boolean
+  saving?: boolean
+  onSave?: (fields: Partial<FlatMeta>) => void
   onDelete?: () => void
 }
 
-const HIDDEN_KEYS = new Set(['schemaVersion', 'files', 'sync', 'data'])
+const FIELDS: { key: keyof FlatMeta; label: string; multiline?: boolean }[] = [
+  { key: 'bezeichnung', label: 'Bezeichnung' },
+  { key: 'kategorie', label: 'Kategorie' },
+  { key: 'status', label: 'Status' },
+  { key: 'kennzeichen', label: 'Kennzeichen' },
+  { key: 'pruefdatum', label: 'Prüfdatum' },
+  { key: 'notes', label: 'Notizen', multiline: true },
+]
+
+function metaToForm(meta: FlatMeta | undefined): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const { key } of FIELDS) {
+    const value = meta?.[key]
+    out[key] = value != null ? String(value) : ''
+  }
+  return out
+}
 
 export function DetailPanel({
   locId,
   record,
-  fs,
   onClose,
-  onHostMutated,
   canEdit,
+  saving,
+  onSave,
   onDelete,
 }: DetailPanelProps) {
-  const canEmbed = Boolean(fs.rootHandle)
-  const [tab, setTab] = useState<'meta' | 'rbase'>('meta')
-  const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({})
+  const [form, setForm] = useState(() => metaToForm(record?.meta))
 
   useEffect(() => {
-    let cancelled = false
-    const urls: string[] = []
-    async function load() {
-      if (!record) {
-        setAttachmentUrls({})
-        return
-      }
-      const next: Record<string, string> = {}
-      for (const name of record.attachments) {
-        const blob = await fs.readBlob(`${record.folderName}/${name}`)
-        if (!blob) continue
-        const url = URL.createObjectURL(blob)
-        urls.push(url)
-        next[name] = url
-      }
-      if (!cancelled) setAttachmentUrls(next)
-    }
-    void load()
-    return () => {
-      cancelled = true
-      for (const url of urls) URL.revokeObjectURL(url)
-    }
-  }, [fs, record])
+    setForm(metaToForm(record?.meta))
+  }, [locId, record])
 
-  const fields = record
-    ? Object.entries(record.meta).filter(([key, value]) => {
-        if (HIDDEN_KEYS.has(key)) return false
-        return value !== '' && value !== null && value !== undefined
-      })
-    : []
+  const dirty = FIELDS.some(({ key }) => form[key] !== metaToForm(record?.meta)[key])
 
   return (
     <aside className="flex h-full min-h-0 w-full flex-col border-l border-zinc-200 bg-white">
@@ -67,7 +53,7 @@ export function DetailPanel({
         <div className="min-w-0">
           <p className="font-mono text-sm font-semibold text-zinc-900">{locId}</p>
           <p className="truncate text-xs text-zinc-500">
-            {record?.meta.bezeichnung || 'Stammdaten in GeoPackage (ohne Bezeichnung)'}
+            Stammdaten in der GeoPackage (Spalte <span className="font-mono">loc_id</span>)
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -91,90 +77,68 @@ export function DetailPanel({
         </div>
       </div>
 
-      <div className="flex shrink-0 gap-1 border-b border-zinc-200 px-3 py-1.5">
-        <button
-          type="button"
-          onClick={() => setTab('meta')}
-          className={`rounded-md px-2 py-1 text-xs font-medium ${
-            tab === 'meta' ? 'bg-teal-700 text-white' : 'text-zinc-600 hover:bg-zinc-100'
-          }`}
-        >
-          Stammdaten
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('rbase')}
-          disabled={!canEmbed}
-          className={`rounded-md px-2 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 ${
-            tab === 'rbase' ? 'bg-teal-700 text-white' : 'text-zinc-600 hover:bg-zinc-100'
-          }`}
-        >
-          R-Base
-        </button>
-      </div>
+      <div className="min-h-0 flex-1 overflow-auto p-3 text-sm">
+        {!record && (
+          <p className="text-zinc-600">
+            Für <span className="font-mono">{locId}</span> sind noch keine Metadaten in der
+            GeoPackage hinterlegt. {canEdit ? 'Felder ausfüllen und speichern.' : ''}
+          </p>
+        )}
 
-      {tab === 'rbase' && fs.rootHandle ? (
-        <RBaseEmbed
-          key={locId}
-          rootHandle={fs.rootHandle}
-          locId={locId}
-          onHostMutated={onHostMutated}
-        />
-      ) : (
-        <div className="min-h-0 flex-1 overflow-auto p-3 text-sm">
-          {!record && (
-            <p className="text-zinc-600">
-              Für <span className="font-mono">{locId}</span> sind keine Stammdaten in der
-              GeoPackage und kein optionaler r-base-Ordner vorhanden.
-            </p>
-          )}
-          {record && (
-            <dl className="space-y-2">
-              {fields.map(([key, value]) => (
-                <div key={key}>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                    {key}
-                  </dt>
-                  <dd className="break-words text-zinc-900">{String(value)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {record && record.attachments.length > 0 && (
-            <div className="mt-4">
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                Anhänge
-              </p>
-              <ul className="space-y-1">
-                {record.attachments.map((name) => (
-                  <li key={name}>
-                    {attachmentUrls[name] ? (
-                      <a
-                        href={attachmentUrls[name]}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-teal-800 underline"
-                      >
-                        <FileText className="h-3.5 w-3.5" />
-                        {name}
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ) : (
-                      <span className="text-zinc-500">{name}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!canEdit || !onSave || !dirty) return
+            const fields: Partial<FlatMeta> = { locId }
+            for (const { key } of FIELDS) {
+              fields[key] = form[key] ?? ''
+            }
+            onSave(fields)
+          }}
+        >
+          {FIELDS.map(({ key, label, multiline }) => (
+            <div key={key}>
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                {label}
+              </label>
+              {multiline ? (
+                <textarea
+                  rows={3}
+                  disabled={!canEdit || saving}
+                  value={form[key] ?? ''}
+                  onChange={(event) => setForm((prev) => ({ ...prev, [key]: event.target.value }))}
+                  className="w-full rounded-md border border-zinc-300 px-2 py-1.5 text-sm disabled:bg-zinc-50"
+                />
+              ) : (
+                <input
+                  type="text"
+                  disabled={!canEdit || saving}
+                  value={form[key] ?? ''}
+                  onChange={(event) => setForm((prev) => ({ ...prev, [key]: event.target.value }))}
+                  className="w-full rounded-md border border-zinc-300 px-2 py-1.5 text-sm disabled:bg-zinc-50"
+                />
+              )}
             </div>
+          ))}
+
+          {canEdit && onSave && (
+            <button
+              type="submit"
+              disabled={!dirty || saving}
+              className="w-full rounded-md bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? 'Speichern…' : 'In GeoPackage speichern'}
+            </button>
           )}
-          {!canEmbed && (
-            <p className="mt-4 text-xs text-zinc-500">
-              Die R-Base-Einbettung braucht einen lokalen Ordnerzugriff. Im Beispielmodus werden die
-              Stammdaten aus der GeoPackage; r-base ist optional.
+          {!canEdit && (
+            <p className="text-xs text-zinc-500">
+              Bearbeiten nur mit Schreibzugriff auf den Workspace (Ordner öffnen, nicht nur
+              Beispiel).
             </p>
           )}
-        </div>
-      )}
+        </form>
+      </div>
     </aside>
   )
 }

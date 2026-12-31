@@ -125,7 +125,7 @@ function parseLayer(value: unknown, index: number): MapLayerConfig | null {
     ...(table ? { table } : {}),
     type: parseLayerKind(value.type),
     visible: asBoolean(value.visible, true),
-    ...(idPrefix ? { idPrefix, rbasePrefix: idPrefix } : {}),
+    ...(idPrefix ? { idPrefix } : {}),
     styleField: asString(value.styleField).trim() || undefined,
     styleMap: parseStyleMap(value.styleMap),
     style: parseStyleRule(value.style),

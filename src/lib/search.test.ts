@@ -42,11 +42,7 @@ describe('search', () => {
         'SPL-A04',
         {
           locId: 'SPL-A04',
-          folderName: 'SPL-A04',
           meta: { locId: 'SPL-A04', kennzeichen: 'D-EXAM', bezeichnung: 'Stellplatz A04' },
-          source: 'gpkg' as const,
-          raw: {},
-          attachments: [],
         },
       ],
     ])

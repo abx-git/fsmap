@@ -19,6 +19,7 @@ import {
   newLayerConfig,
   removeFeatureFromLayers,
   updateFeatureGeometry,
+  updateFeatureMetadata,
   writeMapConfigLayers,
   type DrawTool,
 } from './lib/layer-data'
@@ -31,7 +32,7 @@ import {
   storePlanImageFile,
 } from './lib/save-map-config'
 import { LayerCreateDialog } from './components/LayerCreateDialog'
-import type { LayerKind } from './types'
+import type { FlatMeta, LayerKind } from './types'
 import L from 'leaflet'
 import { queryWriteAccess } from './lib/workspace'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
@@ -262,7 +263,7 @@ export default function App() {
     setLayerDialogOpen(true)
   }
 
-  const submitNewLayer = (value: { label: string; type: LayerKind; rbasePrefix: string }) => {
+  const submitNewLayer = (value: { label: string; type: LayerKind; idPrefix: string }) => {
     if (!fs || !loaded || !configPath) return
     void (async () => {
       setDataBusy(true)
@@ -271,7 +272,7 @@ export default function App() {
         const created = newLayerConfig(configs, {
           label: value.label,
           type: value.type,
-          rbasePrefix: value.rbasePrefix,
+          idPrefix: value.idPrefix,
         })
         const mapDir = loaded.config.mapDir.replace(/^\/+|\/+$/g, '')
         if (fs.mkdir) await fs.mkdir(mapDir)
@@ -315,6 +316,25 @@ export default function App() {
       }
     })()
   }
+
+  const handleSaveMetadata = useCallback(
+    (locId: string, fields: Partial<FlatMeta>) => {
+      if (!canEditData || !fs || !loaded) return
+      void (async () => {
+        setDataBusy(true)
+        try {
+          await updateFeatureMetadata(fs, loaded.config, locId, fields)
+          if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, locId)
+          await reloadWorkspace()
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err))
+        } finally {
+          setDataBusy(false)
+        }
+      })()
+    },
+    [canEditData, embedBoot, fs, loaded, reloadWorkspace],
+  )
 
   const handleGeometryEdited = useCallback(
     (locId: string, geometry: GeoJSON.Geometry) => {
@@ -367,7 +387,7 @@ export default function App() {
     if (!canEditData || !fs || !loaded) return
     if (
       !window.confirm(
-        `Objekt „${locId}“ aus der GeoPackage-Ebene entfernen? Ein optionaler r-base-Ordner bleibt erhalten.`,
+        `Objekt „${locId}“ aus der GeoPackage-Ebene entfernen?`,
       )
     ) {
       return
@@ -635,10 +655,10 @@ export default function App() {
               key={selectedLocId}
               locId={selectedLocId}
               record={records.get(selectedLocId)}
-              fs={fs}
               onClose={() => setPanelOpen(false)}
-              onHostMutated={() => void refreshLoc(selectedLocId)}
               canEdit={canEditData}
+              saving={dataBusy}
+              onSave={(fields) => handleSaveMetadata(selectedLocId, fields)}
               onDelete={() => handleDeleteFeature(selectedLocId)}
             />
           </div>

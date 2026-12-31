@@ -1,4 +1,4 @@
-/** Host-Protokoll für fsidx-Einbettung (Parität zu r-base host-v1). */
+/** Host-Protokoll für fsidx-Einbettung (v1). */
 export const HOST_PROTOCOL_VERSION = 1
 
 export const HOST_READY_MESSAGE = 'fsmap/host-ready'

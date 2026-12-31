@@ -24,7 +24,7 @@ export default defineConfig({
         name: appName,
         short_name: appShortName,
         description:
-          'Offline-Lageplan mit lokalen XYZ-Kacheln, GeoJSON-Ebenen und r-base-Kopplung.',
+          'Offline-Lageplan mit GeoPackage-Ebenen und optionalen lokalen Kacheln.',
         theme_color: '#115e59',
         background_color: '#e8efe8',
         display: 'standalone',

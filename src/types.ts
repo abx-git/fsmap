@@ -33,9 +33,9 @@ export type MapLayerConfig = {
   table?: string
   type: LayerKind
   visible: boolean
-  /** Optionales Präfix für neue Objekt-IDs; unabhängig von r-base. */
+  /** Präfix für automatische Objekt-IDs (loc_id). */
   idPrefix?: string
-  /** @deprecated Alias für `idPrefix` (r-base-Kompatibilität). */
+  /** @deprecated Alias für `idPrefix` in alten map.config.json. */
   rbasePrefix?: string
   styleField?: string
   styleMap?: Record<string, StyleRule>
@@ -81,12 +81,7 @@ export type FlatMeta = Record<string, unknown> & {
 
 export type DatasetRecord = {
   locId: string
-  folderName: string
   meta: FlatMeta
-  /** Primär: GeoPackage-Attribute; optional zusätzlich r-base `meta.json`. */
-  source: 'gpkg' | 'rbase' | 'gpkg+rbase'
-  raw: Record<string, unknown>
-  attachments: string[]
 }
 
 export type LoadedLayer = {

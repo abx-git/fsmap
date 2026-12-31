@@ -1,6 +1,5 @@
 import type { DatasetRecord, LoadedLayer, LoadedMap, MapConfig } from '../types'
 import { defaultMapDir, parseFsmapRootConfig, parseMapConfig } from './map-config'
-import { flattenMeta } from './meta'
 import { metaFromFeatureProperties, locIdFromProperties } from './gpkg/fsmap-meta'
 import {
   geopackagePath,
@@ -39,51 +38,6 @@ export async function resolveMapDir(fs: WorkspaceFs): Promise<string> {
   throw new Error(
     `Kein Kartenordner gefunden. Erwartet wird „${preferred}/map.config.json“ im Workspace-Stamm.`,
   )
-}
-
-async function loadOptionalRbase(
-  fs: WorkspaceFs,
-  locId: string,
-): Promise<Pick<DatasetRecord, 'raw' | 'attachments' | 'folderName'> | null> {
-  if (!(await fs.existsDir(locId))) return null
-  const rawUnknown = await readJson(fs, joinPath(locId, 'meta.json'))
-  const raw =
-    rawUnknown && typeof rawUnknown === 'object' && rawUnknown !== null
-      ? (rawUnknown as Record<string, unknown>)
-      : {}
-  const children = await fs.listNames(locId)
-  const attachments = children
-    .filter((entry) => entry.kind === 'file' && entry.name !== 'meta.json')
-    .map((entry) => entry.name)
-    .sort((a, b) => a.localeCompare(b, 'de'))
-  return { folderName: locId, raw, attachments }
-}
-
-function mergeRecord(
-  locId: string,
-  gpkgMeta: ReturnType<typeof metaFromFeatureProperties>,
-  rbase: Awaited<ReturnType<typeof loadOptionalRbase>>,
-): DatasetRecord {
-  if (!rbase) {
-    return {
-      locId,
-      folderName: locId,
-      meta: gpkgMeta,
-      source: 'gpkg',
-      raw: {},
-      attachments: [],
-    }
-  }
-  const rbaseMeta = flattenMeta(rbase.raw, locId)
-  const meta = { ...rbaseMeta, ...gpkgMeta, locId }
-  return {
-    locId,
-    folderName: rbase.folderName,
-    meta,
-    source: 'gpkg+rbase',
-    raw: rbase.raw,
-    attachments: rbase.attachments,
-  }
 }
 
 export async function loadMapWorkspace(fs: WorkspaceFs): Promise<LoadedMap> {
@@ -148,15 +102,10 @@ export async function loadMapWorkspace(fs: WorkspaceFs): Promise<LoadedMap> {
         if (!locId) continue
         const gpkgMeta = metaFromFeatureProperties(feature.properties, locId)
         const existing = records.get(locId)
-        if (!existing) {
-          const rbase = await loadOptionalRbase(fs, locId)
-          records.set(locId, mergeRecord(locId, gpkgMeta, rbase))
-        } else {
-          records.set(locId, {
-            ...existing,
-            meta: { ...existing.meta, ...gpkgMeta, locId },
-          })
-        }
+        records.set(locId, {
+          locId,
+          meta: existing ? { ...existing.meta, ...gpkgMeta, locId } : gpkgMeta,
+        })
       }
       loadedLayers.push({ config: layer, geojson: collection })
     }
@@ -175,24 +124,37 @@ export async function reloadRecord(
   const id = locId.trim()
   if (!id) return null
 
-  let gpkgMeta = metaFromFeatureProperties(null, id)
   if (loaded) {
     for (const layer of loaded.layers) {
       const feature = layer.geojson.features.find(
         (f) => locIdFromProperties(f.properties) === id,
       )
       if (feature) {
-        gpkgMeta = metaFromFeatureProperties(feature.properties, id)
-        break
+        return {
+          locId: id,
+          meta: metaFromFeatureProperties(feature.properties, id),
+        }
       }
     }
   }
 
-  const rbase = await loadOptionalRbase(fs, id)
-  if (!rbase && gpkgMeta.locId === id && Object.keys(gpkgMeta).length <= 1) {
-    return null
+  if (!loaded?.config) return null
+  const gp = await readWorkspaceGeoPackage(fs, loaded.config)
+  try {
+    for (const layer of loaded.config.layers) {
+      const collection = await loadLayerFeatureCollection(gp, layer)
+      const feature = collection.features.find((f) => locIdFromProperties(f.properties) === id)
+      if (feature) {
+        return {
+          locId: id,
+          meta: metaFromFeatureProperties(feature.properties, id),
+        }
+      }
+    }
+  } finally {
+    gp.close()
   }
-  return mergeRecord(id, gpkgMeta, rbase)
+  return null
 }
 
 export function mapJoin(...parts: string[]): string {

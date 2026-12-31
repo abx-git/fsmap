@@ -5,7 +5,7 @@ type LayerCreateDialogProps = {
   open: boolean
   busy?: boolean
   onCancel: () => void
-  onSubmit: (value: { label: string; type: LayerKind; rbasePrefix: string }) => void
+  onSubmit: (value: { label: string; type: LayerKind; idPrefix: string }) => void
 }
 
 export function LayerCreateDialog({ open, busy, onCancel, onSubmit }: LayerCreateDialogProps) {
@@ -79,7 +79,7 @@ export function LayerCreateDialog({ open, busy, onCancel, onSubmit }: LayerCreat
               onSubmit({
                 label: label.trim(),
                 type,
-                rbasePrefix: prefix.trim() || 'OBJ',
+                idPrefix: prefix.trim() || 'OBJ',
               })
             }
           >

@@ -142,6 +142,35 @@ export function deleteFeaturesByLocId(gp: GeoPackage, tableName: string, locId: 
   return matches.length > 0
 }
 
+const EDITABLE_META_KEYS = [
+  'bezeichnung',
+  'kategorie',
+  'status',
+  'kennzeichen',
+  'pruefdatum',
+  'notes',
+] as const
+
+export function updateFeatureMetadataInTable(
+  gp: GeoPackage,
+  tableName: string,
+  locId: string,
+  fields: Partial<Record<(typeof EDITABLE_META_KEYS)[number], string>>,
+): boolean {
+  if (!tableExists(gp, tableName)) return false
+  const dao = gp.getFeatureDao(tableName)
+  const id = locId.trim()
+  const matches = dao.queryForAllEq('loc_id', id)
+  if (matches.length === 0) return false
+  const values: Record<string, string> = {}
+  for (const key of EDITABLE_META_KEYS) {
+    if (fields[key] !== undefined) values[key] = fields[key]!
+  }
+  if (Object.keys(values).length === 0) return false
+  dao.updateWithValues(values, 'loc_id = ?', [id])
+  return true
+}
+
 export function updateFeatureGeometryInTable(
   gp: GeoPackage,
   tableName: string,

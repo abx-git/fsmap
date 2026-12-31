@@ -25,8 +25,9 @@ export function Welcome({ canPick, busy, error, onPick, onSample }: WelcomeProps
           Öffnen Sie denselben Stammordner wie fsidx. fsmap liest{' '}
           <span className="font-mono text-xs">_map/map.config.json</span>, die Vektorebenen in{' '}
           <span className="font-mono text-xs">_map/data.gpkg</span> (Geometrie + Stammdaten) und
-          optional Web-Basemap bzw. lokale Kacheln. r-base bleibt eine optionale Integration über{' '}
-          <span className="font-mono text-xs">locId</span>.
+          optional Web-Basemap bzw. lokale Kacheln. Objekte haben eine{' '}
+          <span className="font-mono text-xs">loc_id</span> in der GeoPackage; Stammdaten bearbeiten
+          Sie im Seitenpanel.
         </p>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <button
