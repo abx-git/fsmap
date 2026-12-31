@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { flattenMeta, recordLabel } from './meta'
 
 describe('flattenMeta', () => {
-  it('lifts nested data fields used by r-base', () => {
+  it('lifts nested data fields from legacy JSON', () => {
     const flat = flattenMeta(
       {
         locId: 'SPL-A04',
