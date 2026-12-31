@@ -16,5 +16,7 @@ describe('webBasemapTileOptions', () => {
     expect(def).toBeDefined()
     const opts = webBasemapTileOptions(def!, 25)
     expect(opts.subdomains).toBe('abc')
+    expect(opts.maxNativeZoom).toBe(17)
+    expect(opts.maxZoom).toBe(25)
   })
 })

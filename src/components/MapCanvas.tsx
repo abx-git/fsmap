@@ -7,6 +7,7 @@ import { basemapDefinition } from '../lib/basemaps'
 import { addWebBasemapLayer } from '../lib/web-basemap-layer'
 import { createLocalTileLayer } from '../lib/local-tile-layer'
 import { hasLocalTileFiles } from '../lib/local-tiles-detect'
+import { mapZoomLimitsForView } from '../lib/map-view-zoom'
 import { createPlanImageOverlay } from '../lib/plan-image-layer'
 import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
@@ -116,15 +117,12 @@ export function MapCanvas({
     const useWebBasemap = Boolean(
       webBasemap?.url && webBasemap.crs.includes(loaded.config.crs),
     )
-    const effectiveMinZoom =
-      useWebBasemap && loaded.config.crs === 'EPSG3857'
-        ? Math.min(loaded.config.minZoom, 2)
-        : loaded.config.minZoom
+    const viewZoom = mapZoomLimitsForView(loaded.config, useWebBasemap)
 
     const map = L.map(container, {
       crs,
-      minZoom: effectiveMinZoom,
-      maxZoom: loaded.config.maxZoom,
+      minZoom: viewZoom.minZoom,
+      maxZoom: viewZoom.maxZoom,
       zoomControl: false,
       attributionControl: showAttribution,
     })
@@ -132,7 +130,7 @@ export function MapCanvas({
     map.setView(loaded.config.center, loaded.config.initialZoom)
 
   if (useWebBasemap) {
-      addWebBasemapLayer(map, basemap, loaded.config.crs, loaded.config.maxZoom)
+      addWebBasemapLayer(map, basemap, loaded.config.crs, viewZoom.maxZoom)
     }
 
     mapRef.current = map

@@ -7,6 +7,8 @@ export type BasemapDefinition = {
   attribution: string
   crs: CrsName[]
   subdomains?: string | string[]
+  /** Höchste Zoomstufe mit echten Kacheln vom Dienst. */
+  tileMaxNativeZoom?: number
 }
 
 export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
@@ -39,6 +41,7 @@ export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     crs: ['EPSG3857'],
     subdomains: 'abc',
+    tileMaxNativeZoom: 19,
   },
   {
     id: 'cartoLight',
@@ -48,6 +51,7 @@ export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
     crs: ['EPSG3857'],
     subdomains: 'abcd',
+    tileMaxNativeZoom: 20,
   },
   {
     id: 'cartoDark',
@@ -57,6 +61,7 @@ export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
     crs: ['EPSG3857'],
     subdomains: 'abcd',
+    tileMaxNativeZoom: 20,
   },
   {
     id: 'opentopomap',
@@ -66,6 +71,7 @@ export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
       '&copy; OpenStreetMap &copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
     crs: ['EPSG3857'],
     subdomains: 'abc',
+    tileMaxNativeZoom: 17,
   },
   {
     id: 'esriImagery',
@@ -73,6 +79,7 @@ export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Tiles &copy; Esri',
     crs: ['EPSG3857'],
+    tileMaxNativeZoom: 19,
   },
   {
     id: 'esriStreet',
@@ -80,6 +87,7 @@ export const BASEMAP_DEFINITIONS: BasemapDefinition[] = [
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Tiles &copy; Esri',
     crs: ['EPSG3857'],
+    tileMaxNativeZoom: 19,
   },
 ]
 
