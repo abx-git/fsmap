@@ -23,14 +23,15 @@ import {
   type DrawTool,
 } from './lib/layer-data'
 import { geoJsonFromLeafletLayer } from './lib/map-geometry'
-import { patchMapConfigBasemap } from './lib/save-map-config'
+import { basemapAfterCrsChange } from './lib/map-crs'
+import { patchMapConfigBasemap, patchMapConfigCrs } from './lib/save-map-config'
 import { LayerCreateDialog } from './components/LayerCreateDialog'
 import type { LayerKind } from './types'
 import L from 'leaflet'
 import { queryWriteAccess } from './lib/workspace'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
 import { collectHits, filterHits } from './lib/search'
-import type { BasemapId, DatasetRecord, FeatureHit, LoadedMap } from './types'
+import type { BasemapId, CrsName, DatasetRecord, FeatureHit, LoadedMap } from './types'
 import type { WorkspaceFs } from './lib/workspace-fs'
 import {
   loadRootHandle,
@@ -174,7 +175,7 @@ export default function App() {
         })()
       },
       onMutated: (locId, reason) => {
-        if (reason === 'basemap') return
+        if (reason === 'basemap' || reason === 'projection') return
         void refreshLocRef.current(locId)
       },
       onOpenLoc: (locId) => {
@@ -371,19 +372,59 @@ export default function App() {
     })()
   }
 
-  const handleBasemapChange = (next: { basemap: BasemapId; localTiles: boolean }) => {
+  const applyViewBackground = (next: {
+    crs: CrsName
+    basemap: BasemapId
+    localTiles: boolean
+  }) => {
     setBasemap(next.basemap)
     setLocalTiles(next.localTiles)
-    if (!canPersistBasemap || !fs || !loaded || !configPath) return
+    setLoaded((prev) =>
+      prev
+        ? {
+            ...prev,
+            config: {
+              ...prev.config,
+              crs: next.crs,
+              basemap: next.basemap,
+              localTiles: next.localTiles,
+            },
+          }
+        : prev,
+    )
+  }
+
+  const handleBasemapChange = (next: { basemap: BasemapId; localTiles: boolean }) => {
+    if (!loaded) return
+    applyViewBackground({ crs: loaded.config.crs, basemap: next.basemap, localTiles: next.localTiles })
+    if (!canPersistBasemap || !fs || !configPath) return
     void (async () => {
       setSavingBasemap(true)
       try {
         await patchMapConfigBasemap(fs, configPath, loaded.config, next)
-        setLoaded({
-          ...loaded,
-          config: { ...loaded.config, basemap: next.basemap, localTiles: next.localTiles },
-        })
         if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'basemap')
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setSavingBasemap(false)
+      }
+    })()
+  }
+
+  const handleCrsChange = (nextCrs: CrsName) => {
+    if (!loaded || nextCrs === loaded.config.crs) return
+    const nextBasemap = basemapAfterCrsChange(nextCrs, basemap, localTiles)
+    applyViewBackground({
+      crs: nextCrs,
+      basemap: nextBasemap.basemap,
+      localTiles: nextBasemap.localTiles,
+    })
+    if (!canPersistBasemap || !fs || !configPath) return
+    void (async () => {
+      setSavingBasemap(true)
+      try {
+        await patchMapConfigCrs(fs, configPath, loaded.config, nextCrs)
+        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'projection')
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
       } finally {
@@ -490,6 +531,7 @@ export default function App() {
               canPersist={canPersistBasemap}
               saving={savingBasemap}
               onChange={handleBasemapChange}
+              onCrsChange={handleCrsChange}
             />
             <LayerManagePanel
               layers={loaded.layers.map((layer) => layer.config)}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BASEMAP_DEFINITIONS, basemapIdsForCrs } from '../lib/basemaps'
+import { CRS_OPTIONS } from '../lib/map-crs'
 import type { BasemapId, CrsName } from '../types'
 
 type BasemapControlProps = {
@@ -9,6 +10,7 @@ type BasemapControlProps = {
   canPersist: boolean
   saving?: boolean
   onChange: (next: { basemap: BasemapId; localTiles: boolean }) => void
+  onCrsChange: (nextCrs: CrsName) => void
 }
 
 export function BasemapControl({
@@ -18,6 +20,7 @@ export function BasemapControl({
   canPersist,
   saving,
   onChange,
+  onCrsChange,
 }: BasemapControlProps) {
   const [open, setOpen] = useState(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 768,
@@ -38,6 +41,28 @@ export function BasemapControl({
       </button>
       {open && (
         <div className="mt-1 space-y-2 px-1">
+          <label className="block text-[11px] font-medium text-zinc-600">Projektion</label>
+          <select
+            className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900"
+            value={crs}
+            onChange={(e) => onCrsChange(e.target.value as CrsName)}
+          >
+            {CRS_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <p className="text-[10px] leading-snug text-zinc-500">
+            {CRS_OPTIONS.find((o) => o.id === crs)?.hint}
+            {crs === 'EPSG3857' && (
+              <>
+                {' '}
+                Koordinaten in den Ebenen müssen Längen-/Breitengrade sein, damit die Karte zur
+                Basemap passt.
+              </>
+            )}
+          </p>
           <label className="block text-[11px] font-medium text-zinc-600">Basemap</label>
           <select
             className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900"
@@ -71,8 +96,8 @@ export function BasemapControl({
           )}
           {!canPersist && (
             <p className="text-[10px] leading-snug text-zinc-500">
-              Nur Vorschau — Ordner mit Schreibzugriff öffnen, um die Basemap in map.config.json zu
-              speichern.
+              Nur Vorschau — Ordner mit Schreibzugriff öffnen, um Projektion und Basemap in
+              map.config.json zu speichern.
             </p>
           )}
           {saving && <p className="text-[10px] text-zinc-500">Speichern…</p>}
