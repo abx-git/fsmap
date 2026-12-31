@@ -1,0 +1,69 @@
+From 89a0aec4adcfb541f7d8756b343eb80c12acb070 Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Thu, 31 Dec 2026 20:56:08 +0000
+Subject: [PATCH] Default fsmap embed to fsmap.apps.grok.bot; extend basemap
+ choices
+
+---
+ README.md                              |  2 +-
+ src/lib/fsmap/fsmap-basemap-options.ts | 14 ++++++++++++--
+ src/lib/fsmap/fsmap-embed.ts           |  2 +-
+ 3 files changed, 14 insertions(+), 4 deletions(-)
+
+diff --git a/README.md b/README.md
+index fef7ce2f..2b41152d 100644
+--- a/README.md
++++ b/README.md
+@@ -89,7 +89,7 @@ projekt/phase/
+ - **Erkennung:** Liegt `_map/map.config.json` oder `fsmap.config.json` im indexierten Baum, gilt der übergeordnete Ordner als **Karten-Workspace**. Im Scope **genau auf diesen Stamm** ersetzt fsidx die Dateiliste durch die **eingebettete fsmap-Oberfläche** (Iframe, Workspace-`FileSystemDirectoryHandle` per Host-Protokoll v1, Nachrichten `fsmap/host-*`). Hat derselbe Stamm auch R-Base, hat **fsmap Vorrang** vor der R-Base-Einbettung.
+ - **Anlegen:** Toolbar „Anlegen“ → **Lageplan** — wählt **Basemap** (OpenStreetMap, Carto, …) bzw. bei **Simple** nur einen leeren Hintergrund; **lokale XYZ-Kacheln** optional als Extra unter `_map/tiles/` (sonst nur `map.config.json` + leere `layers/objekte.geojson`).
+ - Klicks auf Kartenobjekte können per `fsmap/open-loc` den Scope auf den Datensatz-Ordner setzen; Änderungen in fsmap/r-base lösen wie bei R-Base eine verzögerte Scope-Aktualisierung aus.
+-- Env: `VITE_FSMAP_EMBED_ORIGIN` (Default `https://abx-git.github.io/fsmap`) — Basis-URL für `embed.html`.
++- Env: `VITE_FSMAP_EMBED_ORIGIN` (Default `https://fsmap.apps.grok.bot`) — Basis-URL für `embed.html`.
+ 
+ ### Spickzettel (`*.spickzettel.json`)
+ 
+diff --git a/src/lib/fsmap/fsmap-basemap-options.ts b/src/lib/fsmap/fsmap-basemap-options.ts
+index 9a032a0b..93aa884b 100644
+--- a/src/lib/fsmap/fsmap-basemap-options.ts
++++ b/src/lib/fsmap/fsmap-basemap-options.ts
+@@ -1,12 +1,22 @@
+ /** Werte müssen zu fsmap `map.config.json` → `basemap` passen. */
+-export type FsmapBasemapChoice = 'none' | 'osm' | 'cartoLight' | 'cartoDark'
++export type FsmapBasemapChoice =
++  | 'none'
++  | 'osm'
++  | 'cartoLight'
++  | 'cartoDark'
++  | 'opentopomap'
++  | 'esriImagery'
++  | 'esriStreet'
+ 
+ export const FSMAP_BASEMAP_PROMPT_LINES: { key: string; id: FsmapBasemapChoice; label: string }[] =
+   [
+     { key: '1', id: 'osm', label: 'OpenStreetMap' },
+     { key: '2', id: 'cartoLight', label: 'Carto Positron (hell)' },
+     { key: '3', id: 'cartoDark', label: 'Carto Dark Matter' },
+-    { key: '4', id: 'none', label: 'Ohne Hintergrund' },
++    { key: '4', id: 'opentopomap', label: 'OpenTopoMap' },
++    { key: '5', id: 'esriImagery', label: 'Esri Satellit' },
++    { key: '6', id: 'esriStreet', label: 'Esri Straßenkarte' },
++    { key: '7', id: 'none', label: 'Ohne Hintergrund' },
+   ]
+ 
+ export function parseBasemapPromptInput(raw: string | null): FsmapBasemapChoice | null {
+diff --git a/src/lib/fsmap/fsmap-embed.ts b/src/lib/fsmap/fsmap-embed.ts
+index a9f1db8a..b2e9b7b6 100644
+--- a/src/lib/fsmap/fsmap-embed.ts
++++ b/src/lib/fsmap/fsmap-embed.ts
+@@ -1,6 +1,6 @@
+ export const FSMAP_EMBED_ORIGIN =
+   (import.meta.env.VITE_FSMAP_EMBED_ORIGIN as string | undefined)?.replace(/\/$/, '') ??
+-  'https://abx-git.github.io/fsmap'
++  'https://fsmap.apps.grok.bot'
+ 
+ export const HOST_ROOT_MESSAGE = 'fsmap/host-root'
+ export const HOST_READY_MESSAGE = 'fsmap/host-ready'
+-- 
+2.43.0
+
