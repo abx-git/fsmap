@@ -9,7 +9,8 @@ import {
   propertiesForGpkgInsert,
   sanitizeGpkgTableName,
 } from './fsmap-meta'
-import { loadEmptyGeoPackageTemplateBytes } from './empty-template'
+import { copyBytes, looksLikeGeoPackage } from './gpkg-bytes'
+import { loadEmptyGeoPackageTemplateForOpen } from './empty-template'
 
 const WORLD_BBOX = new BoundingBox(-180, 180, -90, 90)
 
@@ -60,11 +61,28 @@ function placeholderGeometry(kind: LayerKind): GeoJSON.Geometry {
 }
 
 export async function openGeoPackageBytes(bytes: Uint8Array | null): Promise<GeoPackage> {
-  if (bytes?.byteLength) {
-    return GeoPackageAPI.open(bytes)
+  if (!bytes?.byteLength) {
+    bytes = await loadEmptyGeoPackageTemplateForOpen()
+  } else {
+    bytes = copyBytes(bytes)
   }
-  const template = await loadEmptyGeoPackageTemplateBytes()
-  return GeoPackageAPI.open(template)
+  if (!looksLikeGeoPackage(bytes)) {
+    throw new Error(
+      'Ungültige GeoPackage (fehlendes OGC-Schema). Beim Anlegen erneut versuchen oder andere Datei wählen.',
+    )
+  }
+  try {
+    return await GeoPackageAPI.open(bytes)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (/gpkg_geometry_columns|Unable to open GeoPackage/i.test(msg)) {
+      throw new Error(
+        'Die Datei ist keine gültige GeoPackage (z. B. leere oder alte Datei). Bitte neu anlegen.',
+        { cause: err },
+      )
+    }
+    throw err
+  }
 }
 
 export async function exportGeoPackageBytes(gp: GeoPackage): Promise<Uint8Array> {

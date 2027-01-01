@@ -1,6 +1,7 @@
 import type { BasemapId, CrsName, LayerKind, MapLayerConfig } from '../types'
 import { DEFAULT_GPKG_FILE } from './gpkg/fsmap-gpkg'
 import type { GeoPackage } from './gpkg/fsmap-gpkg'
+import { loadEmptyGeoPackageTemplateBytes } from './gpkg/empty-template'
 import {
   ensureFeatureTable,
   exportGeoPackageBytes,
@@ -58,6 +59,13 @@ export async function createFreshGeoPackageBytes(
   crs: CrsName,
   layers: { table: string; type: LayerKind }[],
 ): Promise<Uint8Array> {
+  const onlyDefaultLayer =
+    layers.length === 1 &&
+    layers[0].table === 'objekte' &&
+    layers[0].type === 'polygon'
+  if (onlyDefaultLayer) {
+    return loadEmptyGeoPackageTemplateBytes()
+  }
   const gp = await openGeoPackageBytes(null)
   try {
     for (const layer of layers) {
