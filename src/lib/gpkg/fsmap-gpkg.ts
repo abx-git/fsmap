@@ -9,6 +9,7 @@ import {
   propertiesForGpkgInsert,
   sanitizeGpkgTableName,
 } from './fsmap-meta'
+import { loadEmptyGeoPackageTemplateBytes } from './empty-template'
 
 const WORLD_BBOX = new BoundingBox(-180, 180, -90, 90)
 
@@ -62,7 +63,8 @@ export async function openGeoPackageBytes(bytes: Uint8Array | null): Promise<Geo
   if (bytes?.byteLength) {
     return GeoPackageAPI.open(bytes)
   }
-  return GeoPackageAPI.create()
+  const template = await loadEmptyGeoPackageTemplateBytes()
+  return GeoPackageAPI.open(template)
 }
 
 export async function exportGeoPackageBytes(gp: GeoPackage): Promise<Uint8Array> {
@@ -88,7 +90,6 @@ export async function ensureFeatureTable(
   if (tableExists(gp, tableName)) return
   const seed = featureForInsert(INIT_LOC, placeholderGeometry(kind))
   await gp.addGeoJSONFeaturesToGeoPackage([seed], tableName, true)
-  deleteFeaturesByLocId(gp, tableName, INIT_LOC)
 }
 
 export function readFeatureCollection(gp: GeoPackage, tableName: string): GeoJSON.FeatureCollection {

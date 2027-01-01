@@ -1,5 +1,6 @@
 import type { MapConfig, MapLayerConfig } from '../../types'
 import type { WorkspaceFs } from '../workspace-fs'
+import { loadEmptyGeoPackageTemplateBytes } from './empty-template'
 import {
   exportGeoPackageBytes,
   layerTableName,
@@ -22,7 +23,8 @@ export async function readWorkspaceGeoPackage(
 ): Promise<GeoPackage> {
   const blob = await fs.readBlob(geopackageBlobPath(fs))
   if (!blob?.size) {
-    return openGeoPackageBytes(null)
+    const template = await loadEmptyGeoPackageTemplateBytes()
+    return openGeoPackageBytes(template)
   }
   const bytes = new Uint8Array(await blob.arrayBuffer())
   return openGeoPackageBytes(bytes)

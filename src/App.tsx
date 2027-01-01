@@ -27,6 +27,8 @@ import { geoJsonFromLeafletLayer } from './lib/map-geometry'
 import { basemapAfterCrsChange } from './lib/map-crs'
 import { patchMapConfigBasemap, patchMapConfigCrs } from './lib/save-map-config'
 import { LayerCreateDialog } from './components/LayerCreateDialog'
+import { GpkgFolderPromptDialog } from './components/GpkgFolderPromptDialog'
+import { NewProjectDialog, type NewProjectOptions } from './components/NewProjectDialog'
 import type { FlatMeta, LayerKind } from './types'
 import L from 'leaflet'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
@@ -39,9 +41,11 @@ import {
   loadGpkgSession,
   loadSampleGpkgWorkspace,
   persistGpkgSession,
-  pickGeoPackageFile,
+  pickGpkgFileHandle,
   pickNewGeoPackageFile,
+  pickParentDirectoryForGpkgFile,
   pickTilesDirectory,
+  tryGetParentForGpkg,
   queryReadAccess,
   queryWriteAccess,
   supportsFilePicker,
@@ -75,6 +79,12 @@ export default function App() {
   const [dataBusy, setDataBusy] = useState(false)
   const [writeAccess, setWriteAccess] = useState(false)
   const [layerDialogOpen, setLayerDialogOpen] = useState(false)
+  const [newProjectOpen, setNewProjectOpen] = useState(false)
+  const [folderPrompt, setFolderPrompt] = useState<
+    | { kind: 'open'; gpkg: FileSystemFileHandle }
+    | { kind: 'new'; gpkg: FileSystemFileHandle; options: NewProjectOptions }
+    | null
+  >(null)
 
   const hits = useMemo(
     () => (loaded ? collectHits(loaded.layers, records) : []),
@@ -215,37 +225,88 @@ export default function App() {
     await openWorkspace(nextFs)
   }
 
+  const finishNewGpkgProject = async (
+    gpkg: FileSystemFileHandle,
+    parent: FileSystemDirectoryHandle,
+    options: NewProjectOptions,
+  ) => {
+    const nextFs = workspaceFromGpkgHandles({ gpkg, parent, tiles: null })
+    await bootstrapNewGpkgProject(nextFs, {
+      title: options.title,
+      crs: options.crs,
+      basemap: options.crs === 'Simple' ? 'none' : 'osm',
+      localTiles: options.localTiles,
+    })
+    await openPickedGpkg({ gpkg, parent })
+  }
+
+  const openGpkgWithParentResolution = async (gpkg: FileSystemFileHandle) => {
+    const parent = await tryGetParentForGpkg(gpkg)
+    if (!parent) {
+      setFolderPrompt({ kind: 'open', gpkg })
+      return
+    }
+    await openPickedGpkg({ gpkg, parent })
+  }
+
   const handlePickOpen = async () => {
+    setBusy(true)
+    setError(null)
     try {
-      const picked = await pickGeoPackageFile()
-      if (!picked) return
-      await openPickedGpkg(picked)
+      const gpkg = await pickGpkgFileHandle()
+      if (!gpkg) return
+      await openGpkgWithParentResolution(gpkg)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
     }
   }
 
-  const handlePickNew = async () => {
+  const handleSubmitNewProject = async (options: NewProjectOptions) => {
+    setNewProjectOpen(false)
+    setBusy(true)
+    setError(null)
     try {
-      const picked = await pickNewGeoPackageFile()
-      if (!picked) return
-      const nextFs = workspaceFromGpkgHandles({ ...picked, tiles: null })
-      const useSimple = window.confirm(
-        'Simple-Koordinaten (Pixel ohne GPS)?\n\nOK = Simple\nAbbrechen = EPSG3857 (GPS)',
-      )
-      const crs = useSimple ? 'Simple' : 'EPSG3857'
-      const localTiles = window.confirm(
-        'Lokale XYZ-Kacheln als Hintergrund vorbereiten?\n\nOK = in der Sidecar aktivieren (Kachelordner später verknüpfen)\nAbbrechen = nur Web-Basemap',
-      )
-      await bootstrapNewGpkgProject(nextFs, {
-        title: picked.gpkg.name.replace(/\.gpkg$/i, ''),
-        crs,
-        basemap: crs === 'Simple' ? 'none' : 'osm',
-        localTiles,
-      })
-      await openPickedGpkg(picked)
+      const baseName =
+        options.title
+          .trim()
+          .replace(/[^\p{L}\p{N}._-]+/gu, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 48) || 'lageplan'
+      const gpkg = await pickNewGeoPackageFile(`${baseName}.gpkg`)
+      if (!gpkg) return
+      const parent = await tryGetParentForGpkg(gpkg)
+      if (!parent) {
+        setFolderPrompt({ kind: 'new', gpkg, options })
+        return
+      }
+      await finishNewGpkgProject(gpkg, parent, options)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleFolderPromptPick = async () => {
+    if (!folderPrompt) return
+    setBusy(true)
+    setError(null)
+    try {
+      const parent = await pickParentDirectoryForGpkgFile(folderPrompt.gpkg)
+      const pending = folderPrompt
+      setFolderPrompt(null)
+      if (pending.kind === 'open') {
+        await openPickedGpkg({ gpkg: pending.gpkg, parent })
+      } else {
+        await finishNewGpkgProject(pending.gpkg, parent, pending.options)
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -537,18 +598,41 @@ export default function App() {
       )
     }
     return (
-      <Welcome
-        canPick={supportsFilePicker()}
-        busy={busy}
-        error={error}
-        onOpen={() => void handlePickOpen()}
-        onCreate={() => void handlePickNew()}
-        onSample={() => void handleSample()}
-      />
+      <>
+        <NewProjectDialog
+          open={newProjectOpen}
+          busy={busy}
+          onCancel={() => setNewProjectOpen(false)}
+          onSubmit={(options) => void handleSubmitNewProject(options)}
+        />
+        <GpkgFolderPromptDialog
+          open={folderPrompt !== null}
+          gpkgFileName={folderPrompt?.gpkg.name ?? ''}
+          busy={busy}
+          onCancel={() => setFolderPrompt(null)}
+          onPickFolder={() => void handleFolderPromptPick()}
+        />
+        <Welcome
+          canPick={supportsFilePicker()}
+          busy={busy}
+          error={error}
+          onOpen={() => void handlePickOpen()}
+          onCreate={() => setNewProjectOpen(true)}
+          onSample={() => void handleSample()}
+        />
+      </>
     )
   }
 
   return (
+    <>
+      <GpkgFolderPromptDialog
+        open={folderPrompt !== null}
+        gpkgFileName={folderPrompt?.gpkg.name ?? ''}
+        busy={busy}
+        onCancel={() => setFolderPrompt(null)}
+        onPickFolder={() => void handleFolderPromptPick()}
+      />
     <div className="flex h-full min-h-0 flex-col bg-zinc-100">
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-zinc-200 bg-white px-3 py-2">
         <div className="min-w-0 flex-1">
@@ -665,5 +749,6 @@ export default function App() {
         )}
       </div>
     </div>
+    </>
   )
 }
