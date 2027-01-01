@@ -14,6 +14,7 @@ import {
   updateFeatureGeometryInTable,
   updateFeatureMetadataInTable,
 } from './gpkg/fsmap-gpkg'
+import { bindableString } from './gpkg/fsmap-meta'
 
 export type DrawTool = 'point' | 'line' | 'polygon' | null
 
@@ -170,12 +171,12 @@ export async function updateFeatureMetadata(
   const id = locId.trim()
   if (!id) throw new Error('locId fehlt.')
   const payload = {
-    bezeichnung: fields.bezeichnung != null ? String(fields.bezeichnung) : undefined,
-    kategorie: fields.kategorie != null ? String(fields.kategorie) : undefined,
-    status: fields.status != null ? String(fields.status) : undefined,
-    kennzeichen: fields.kennzeichen != null ? String(fields.kennzeichen) : undefined,
-    pruefdatum: fields.pruefdatum != null ? String(fields.pruefdatum) : undefined,
-    notes: fields.notes != null ? String(fields.notes) : undefined,
+    bezeichnung: bindableString(fields.bezeichnung),
+    kategorie: bindableString(fields.kategorie),
+    status: bindableString(fields.status),
+    kennzeichen: bindableString(fields.kennzeichen),
+    pruefdatum: bindableString(fields.pruefdatum),
+    notes: bindableString(fields.notes),
   }
   const gp = await readWorkspaceGeoPackage(fs, config)
   try {

@@ -123,7 +123,10 @@ export function readFeatureCollection(gp: GeoPackage, tableName: string): GeoJSO
   return { type: 'FeatureCollection', features }
 }
 
-function daoAttributeContext(dao: ReturnType<GeoPackage['getFeatureDao']>): {
+type FeatureDao = ReturnType<GeoPackage['getFeatureDao']>
+type FeatureRow = ReturnType<FeatureDao['newRow']>
+
+function daoAttributeContext(dao: FeatureDao): {
   names: string[]
   skip: ReadonlySet<string>
 } {
@@ -136,11 +139,51 @@ function daoAttributeContext(dao: ReturnType<GeoPackage['getFeatureDao']>): {
   return { names, skip }
 }
 
+function attributeColumnSet(dao: FeatureDao): ReadonlySet<string> {
+  const ctx = daoAttributeContext(dao)
+  return new Set(ctx.names.filter((name) => !ctx.skip.has(name)))
+}
+
+/** GeoPackage `create()` bindet jede Tabellenspalte – fehlende Werte werden zu sql.js-`undefined`. */
+function prefillUnsetAttributes(row: FeatureRow, dao: FeatureDao): void {
+  const ctx = daoAttributeContext(dao)
+  for (const name of ctx.names) {
+    if (ctx.skip.has(name)) continue
+    const current = row.getValueWithColumnName(name)
+    if (current === undefined || current === null) {
+      row.setValueWithColumnName(name, '')
+    }
+  }
+}
+
+function addGeoJsonFeatureSafely(
+  gp: GeoPackage,
+  dao: FeatureDao,
+  feature: GeoJSON.Feature,
+  index: boolean,
+): void {
+  const origCreate = dao.create.bind(dao)
+  dao.create = (object) => {
+    prefillUnsetAttributes(object as FeatureRow, dao)
+    return origCreate(object)
+  }
+  try {
+    gp.addGeoJSONFeatureToGeoPackageWithFeatureDaoAndSrs(feature, dao, dao.srs, index)
+  } finally {
+    dao.create = origCreate
+  }
+}
+
+function metaFromStoredRow(row: unknown, locId: string): Partial<FlatMeta> {
+  if (!row || typeof row !== 'object') return {}
+  return metaFromFeatureProperties(row as GeoJSON.GeoJsonProperties, locId)
+}
+
 function featureForInsert(
   locId: string,
   geometry: GeoJSON.Geometry,
   partial?: Partial<FlatMeta>,
-  dao?: ReturnType<GeoPackage['getFeatureDao']>,
+  dao?: FeatureDao,
 ): GeoJSON.Feature {
   let props: Record<string, string>
   if (dao) {
@@ -167,13 +210,7 @@ export async function insertFeature(
 ): Promise<void> {
   await ensureFeatureTable(gp, tableName, kind, crs)
   const dao = gp.getFeatureDao(tableName)
-  const srs = dao.srs
-  gp.addGeoJSONFeatureToGeoPackageWithFeatureDaoAndSrs(
-    featureForInsert(locId, geometry, meta, dao),
-    dao,
-    srs,
-    true,
-  )
+  addGeoJsonFeatureSafely(gp, dao, featureForInsert(locId, geometry, meta, dao), true)
 }
 
 export function deleteFeaturesByLocId(gp: GeoPackage, tableName: string, locId: string): boolean {
@@ -208,9 +245,12 @@ export function updateFeatureMetadataInTable(
   const id = locId.trim()
   const matches = dao.queryForAllEq('loc_id', bindableString(id))
   if (matches.length === 0) return false
+  const allowed = attributeColumnSet(dao)
   const values: Record<string, string> = {}
   for (const key of EDITABLE_META_KEYS) {
-    if (fields[key] !== undefined) values[key] = bindableString(fields[key])
+    if (fields[key] !== undefined && allowed.has(key)) {
+      values[key] = bindableString(fields[key])
+    }
   }
   if (Object.keys(values).length === 0) return false
   dao.updateWithValues(values, 'loc_id = ?', [bindableString(id)])
@@ -228,17 +268,13 @@ export function updateFeatureGeometryInTable(
   const id = locId.trim()
   const matches = dao.queryForAllEq('loc_id', bindableString(id))
   if (matches.length === 0) return false
-  const meta = metaFromFeatureProperties(matches[0] as GeoJSON.GeoJsonProperties, id)
+  const meta = metaFromStoredRow(matches[0], id)
   for (const row of matches) {
-    const pk = row.id ?? row.fid
+    const raw = row as { id?: number; fid?: number }
+    const pk = raw.id ?? raw.fid
     if (pk !== undefined && pk !== null) dao.deleteById(pk)
   }
-  gp.addGeoJSONFeatureToGeoPackageWithFeatureDaoAndSrs(
-    featureForInsert(id, geometry, meta, dao),
-    dao,
-    dao.srs,
-    true,
-  )
+  addGeoJsonFeatureSafely(gp, dao, featureForInsert(id, geometry, meta, dao), true)
   return true
 }
 
