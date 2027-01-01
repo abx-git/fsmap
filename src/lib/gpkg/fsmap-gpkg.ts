@@ -62,6 +62,12 @@ function tableExists(gp: GeoPackage, tableName: string): boolean {
   return featureTableIsOpenable(gp, tableName)
 }
 
+async function indexFeatureTableIfNeeded(gp: GeoPackage, tableName: string): Promise<void> {
+  const dao = gp.getFeatureDao(tableName)
+  if (dao.isIndexed()) return
+  await gp.indexFeatureTable(tableName)
+}
+
 export async function ensureFeatureTable(
   gp: GeoPackage,
   tableName: string,
@@ -69,15 +75,30 @@ export async function ensureFeatureTable(
   crs: CrsName,
 ): Promise<void> {
   createFsmapFeatureTable(gp, tableName, crs)
+  await indexFeatureTableIfNeeded(gp, tableName)
+}
+
+function readAllGeoJsonFeatures(gp: GeoPackage, tableName: string): GeoJSON.Feature[] {
+  const dao = gp.getFeatureDao(tableName)
+  if (dao.isIndexed()) {
+    return gp.queryForGeoJSONFeaturesInTable(tableName, WORLD_BBOX)
+  }
+  // Unindexed tables have neither RTree nor nga_geometry_index; scan all rows.
+  const features: GeoJSON.Feature[] = []
+  const iterator = dao.queryForGeoJSONIndexedFeaturesWithBoundingBox(
+    null as unknown as BoundingBox,
+  )
+  for (const feature of iterator) {
+    features.push(feature)
+  }
+  return features
 }
 
 export function readFeatureCollection(gp: GeoPackage, tableName: string): GeoJSON.FeatureCollection {
   if (!tableExists(gp, tableName)) {
     return { type: 'FeatureCollection', features: [] }
   }
-  const features = gp
-    .queryForGeoJSONFeaturesInTable(tableName, WORLD_BBOX)
-    .map(featureWithLocIdAlias)
+  const features = readAllGeoJsonFeatures(gp, tableName).map(featureWithLocIdAlias)
   return { type: 'FeatureCollection', features }
 }
 
