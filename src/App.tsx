@@ -4,6 +4,7 @@ import { DetailPanel } from './components/DetailPanel'
 import { BasemapControl } from './components/BasemapControl'
 import { LayerManagePanel } from './components/LayerManagePanel'
 import { MapCanvas } from './components/MapCanvas'
+import { MeasureControl } from './components/MeasureControl'
 import { SearchBox } from './components/SearchBox'
 import { Welcome } from './components/Welcome'
 import {
@@ -15,6 +16,7 @@ import {
 } from './lib/host-embed'
 import {
   appendFeatureToLayer,
+  duplicatePolygonFeature,
   ensureEmptyLayerTable,
   newLayerConfig,
   removeFeatureFromLayers,
@@ -35,6 +37,9 @@ import type { FlatMeta } from './types'
 import L from 'leaflet'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
 import { locIdsInLayer, neighborLocId, objectListIndex } from './lib/layer-objects'
+import { isPolygonGeometry } from './lib/geometry-ops'
+import { locIdFromProperties } from './lib/gpkg/fsmap-meta'
+import type { MeasureTool } from './lib/measure-tool'
 import { collectHits, filterHits } from './lib/search'
 import type { BasemapId, CrsName, DatasetRecord, FeatureHit, LoadedMap } from './types'
 import type { WorkspaceFs } from './lib/workspace-fs'
@@ -80,6 +85,9 @@ export default function App() {
   const [configPath, setConfigPath] = useState<string | null>(null)
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
   const [drawTool, setDrawTool] = useState<DrawTool>(null)
+  const [measureTool, setMeasureTool] = useState<MeasureTool>(null)
+  const [measureSummary, setMeasureSummary] = useState('')
+  const [measureClearKey, setMeasureClearKey] = useState(0)
   const [dataBusy, setDataBusy] = useState(false)
   const [writeAccess, setWriteAccess] = useState(false)
   const [layerDialogOpen, setLayerDialogOpen] = useState(false)
@@ -109,6 +117,17 @@ export default function App() {
     () => objectListIndex(activeLayerLocIds, selectedLocId),
     [activeLayerLocIds, selectedLocId],
   )
+
+  const selectedIsPolygon = useMemo(() => {
+    if (!loaded || !selectedLocId) return false
+    for (const layer of loaded.layers) {
+      const feature = layer.geojson.features.find(
+        (item) => locIdFromProperties(item.properties) === selectedLocId,
+      )
+      if (feature) return isPolygonGeometry(feature.geometry)
+    }
+    return false
+  }, [loaded, selectedLocId])
 
   const applyLoaded = useCallback(
     async (
@@ -361,6 +380,7 @@ export default function App() {
 
   const selectLoc = (locId: string, options?: { focus?: boolean }) => {
     setDrawTool(null)
+    setMeasureTool(null)
     setSelectedLocId(locId)
     setFocusLocId(options?.focus ? locId : null)
     setPanelOpen(true)
@@ -536,6 +556,31 @@ export default function App() {
         await reloadWorkspace({ preserveDrawTool: true })
         setSelectedLocId(locId)
         setFocusLocId(locId)
+        setPanelOpen(true)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setDataBusy(false)
+      }
+    })()
+  }
+
+  const handleDuplicateFeature = (locId: string) => {
+    if (!canEditData || !fs || !loaded) return
+    void (async () => {
+      setDataBusy(true)
+      try {
+        const locIds = [...records.keys(), ...loaded.layers.flatMap((layer) =>
+          layer.geojson.features
+            .map((feature) => locIdFromProperties(feature.properties)?.trim())
+            .filter(Boolean),
+        )] as string[]
+        const created = await duplicatePolygonFeature(fs, loaded.config, locId, locIds)
+        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, created.locId)
+        await reloadWorkspace()
+        setActiveLayerId(created.layerId)
+        setSelectedLocId(created.locId)
+        setFocusLocId(created.locId)
         setPanelOpen(true)
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
@@ -727,14 +772,30 @@ export default function App() {
             canEdit={canEditData}
             activeLayerId={activeLayerId}
             drawTool={drawTool}
+            measureTool={measureTool}
+            measureClearKey={measureClearKey}
             onDrawCreated={handleDrawCreated}
             onGeometryEdited={handleGeometryEdited}
+            onMeasureSummary={setMeasureSummary}
             onLocalTilesAvailability={setLocalTilesAvailable}
           />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-col gap-2 p-3 md:flex-row md:items-start md:justify-end md:flex-wrap">
-            <div className="flex w-full flex-col gap-2 md:mr-auto md:max-w-md md:flex-1">
+            <div className="flex w-full min-w-[14rem] flex-col gap-2 md:mr-auto md:max-w-md md:flex-1">
               <SearchBox query={query} hits={filtered} onQuery={setQuery} onPick={pickHit} />
             </div>
+            <MeasureControl
+              tool={measureTool}
+              summary={measureSummary}
+              onTool={(tool) => {
+                setMeasureTool(tool)
+                setDrawTool(null)
+                if (!tool) setMeasureSummary('')
+              }}
+              onClear={() => {
+                setMeasureSummary('')
+                setMeasureClearKey((value) => value + 1)
+              }}
+            />
             <BasemapControl
               viewCrs={viewCrs}
               basemap={basemap}
@@ -760,8 +821,12 @@ export default function App() {
               onSelectLayer={(id) => {
                 setActiveLayerId(id)
                 setDrawTool(null)
+                setMeasureTool(null)
               }}
-              onDrawTool={setDrawTool}
+              onDrawTool={(tool) => {
+                setDrawTool(tool)
+                if (tool) setMeasureTool(null)
+              }}
               onAddLayer={handleAddLayer}
               onDeleteLayer={handleDeleteLayer}
               activeLayerLabel={activeLayerBundle?.config.label}
@@ -784,6 +849,9 @@ export default function App() {
               canEdit={canEditData}
               saving={dataBusy}
               onSave={(fields) => handleSaveMetadata(selectedLocId, fields)}
+              onDuplicate={
+                selectedIsPolygon ? () => handleDuplicateFeature(selectedLocId) : undefined
+              }
               onDelete={() => handleDeleteFeature(selectedLocId)}
               objectIndex={selectedObjectIndex}
               objectCount={activeLayerLocIds.length}

@@ -29,6 +29,8 @@
 
 Die **Leaflet-Ansicht** (GPS vs. Pixel) folgt der Projektion der **aktiven Ebene**.
 
+Flächen lassen sich im Detailpanel **duplizieren** (Kopie mit neuer `loc_id`, leicht versetzt) und auf der Karte **als Ganzes verschieben**. Das Messtool misst Strecke und Fläche; bei GPS in m/km bzw. m²/ha, bei Pixelplänen in px.
+
 ## fsidx-Einbettung
 
 Host-Protokoll **v2**: `fsmap/host-gpkg` übergibt `gpkgHandle`, `parentHandle`, optional `tilesHandle`.

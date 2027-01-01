@@ -10,6 +10,7 @@ type DetailPanelProps = {
   saving?: boolean
   onSave?: (fields: Partial<FlatMeta>) => void
   onDelete?: () => void
+  onDuplicate?: () => void
   objectIndex?: number
   objectCount?: number
   onStepObject?: (delta: -1 | 1) => void
@@ -41,6 +42,7 @@ export function DetailPanel({
   saving,
   onSave,
   onDelete,
+  onDuplicate,
   objectIndex = -1,
   objectCount = 0,
   onStepObject,
@@ -97,6 +99,15 @@ export function DetailPanel({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {canEdit && onDuplicate && (
+            <button
+              type="button"
+              onClick={onDuplicate}
+              className="rounded-md border border-teal-200 px-2 py-1 text-[11px] font-medium text-teal-800 hover:bg-teal-50"
+            >
+              Duplizieren
+            </button>
+          )}
           {canEdit && onDelete && (
             <button
               type="button"

@@ -1,0 +1,1 @@
+export type MeasureTool = 'distance' | 'area' | null

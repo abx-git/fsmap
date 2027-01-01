@@ -18,6 +18,15 @@ import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
 import { geoJsonFromLeafletLayer } from '../lib/map-geometry'
 import { enableGeometryEditing, layerContainsRoot } from '../lib/map-layer-edit'
+import { enableShapeTranslate } from '../lib/map-shape-move'
+import {
+  formatArea,
+  formatDistance,
+  pathLength,
+  polygonArea,
+  type MeasurePoint,
+} from '../lib/measure'
+import type { MeasureTool } from '../lib/measure-tool'
 import type { WorkspaceFs } from '../lib/workspace-fs'
 
 type MapCanvasProps = {
@@ -36,8 +45,11 @@ type MapCanvasProps = {
   canEdit?: boolean
   activeLayerId?: string | null
   drawTool?: DrawTool
+  measureTool?: MeasureTool
+  measureClearKey?: number
   onDrawCreated?: (layer: L.Layer) => void
   onGeometryEdited?: (locId: string, geometry: GeoJSON.Geometry) => void
+  onMeasureSummary?: (summary: string) => void
   onLocalTilesAvailability?: (available: boolean) => void
 }
 
@@ -52,10 +64,14 @@ function useWebBasemapActive(basemap: BasemapId, crs: LoadedMap['config']['crs']
 }
 
 function keepView(map: L.Map): void {
-  const center = map.getCenter()
-  const zoom = map.getZoom()
-  map.invalidateSize({ pan: false })
-  map.setView(center, zoom, { animate: false })
+  try {
+    const center = map.getCenter()
+    const zoom = map.getZoom()
+    map.invalidateSize({ pan: false })
+    map.setView(center, zoom, { animate: false })
+  } catch {
+    // Karte ist noch nicht positioniert oder bereits entfernt.
+  }
 }
 
 function layerBounds(layer: L.Layer): L.LatLngBounds | null {
@@ -117,8 +133,11 @@ export function MapCanvas({
   canEdit = false,
   activeLayerId = null,
   drawTool = null,
+  measureTool = null,
+  measureClearKey = 0,
   onDrawCreated,
   onGeometryEdited,
+  onMeasureSummary,
   onLocalTilesAvailability,
   viewCrs,
 }: MapCanvasProps) {
@@ -128,6 +147,9 @@ export function MapCanvas({
   const onSelectRef = useRef(onSelectLoc)
   const onDrawCreatedRef = useRef(onDrawCreated)
   const onGeometryEditedRef = useRef(onGeometryEdited)
+  const onMeasureSummaryRef = useRef(onMeasureSummary)
+  const measureToolRef = useRef(measureTool)
+  measureToolRef.current = measureTool
   const recordsRef = useRef(records)
   recordsRef.current = records
   const geometrySaveTimerRef = useRef<number | null>(null)
@@ -145,6 +167,9 @@ export function MapCanvas({
   useEffect(() => {
     onGeometryEditedRef.current = onGeometryEdited
   }, [onGeometryEdited])
+  useEffect(() => {
+    onMeasureSummaryRef.current = onMeasureSummary
+  }, [onMeasureSummary])
 
   useEffect(() => {
     const container = containerRef.current
@@ -327,7 +352,10 @@ export function MapCanvas({
             direction: 'top',
             opacity: 0.95,
           })
-          leafletLayer.on('click', () => onSelectRef.current(locId))
+          leafletLayer.on('click', () => {
+            if (measureToolRef.current) return
+            onSelectRef.current(locId)
+          })
           addLocLabel(group, leafletLayer, locId)
         },
       })
@@ -470,7 +498,7 @@ export function MapCanvas({
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapReady || !canEdit || drawTool || !selectedLocId) return
+    if (!map || !mapReady || !canEdit || drawTool || measureTool || !selectedLocId) return
 
     let targetLayer: L.Layer | null = null
     for (const bundle of bundlesRef.current.values()) {
@@ -482,8 +510,14 @@ export function MapCanvas({
     }
     if (!targetLayer) return
 
-    const disableEditing = enableGeometryEditing(targetLayer)
+    let disableEditing = enableGeometryEditing(targetLayer)
     if (!disableEditing) return
+    const disableMove = enableShapeTranslate(map, targetLayer, () => {
+      disableEditing?.()
+      disableEditing = enableGeometryEditing(targetLayer!)
+      const geometry = geoJsonFromLeafletLayer(targetLayer!)
+      if (geometry) onGeometryEditedRef.current?.(selectedLocId, geometry)
+    })
 
     const queueSave = () => {
       if (geometrySaveTimerRef.current) window.clearTimeout(geometrySaveTimerRef.current)
@@ -513,9 +547,91 @@ export function MapCanvas({
         window.clearTimeout(geometrySaveTimerRef.current)
         geometrySaveTimerRef.current = null
       }
-      disableEditing()
+      disableMove?.()
+      disableEditing?.()
     }
-  }, [canEdit, drawTool, selectedLocId, mapReady, loaded.layers])
+  }, [canEdit, drawTool, measureTool, selectedLocId, mapReady, loaded.layers])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    if (!measureTool || drawTool) {
+      onMeasureSummaryRef.current?.('')
+      return
+    }
+
+    const group = L.layerGroup().addTo(map)
+    const points: MeasurePoint[] = []
+    let finished = false
+    map.doubleClickZoom.disable()
+
+    const redraw = () => {
+      group.clearLayers()
+      const latlngs = points.map((point) => L.latLng(point.lat, point.lng))
+      for (const latlng of latlngs) {
+        L.circleMarker(latlng, {
+          radius: 4,
+          color: '#9a3412',
+          fillColor: '#fdba74',
+          fillOpacity: 1,
+          weight: 2,
+        }).addTo(group)
+      }
+      if (measureTool === 'distance' && latlngs.length >= 2) {
+        L.polyline(latlngs, { color: '#c2410c', weight: 3, dashArray: '6 4' }).addTo(group)
+      }
+      if (measureTool === 'area' && latlngs.length >= 2) {
+        L.polygon(latlngs, {
+          color: '#c2410c',
+          weight: 2,
+          fillColor: '#fb923c',
+          fillOpacity: 0.2,
+          dashArray: '6 4',
+        }).addTo(group)
+      }
+
+      if (measureTool === 'distance') {
+        const length = pathLength(points, viewCrs)
+        onMeasureSummaryRef.current?.(
+          points.length < 2 ? 'Mindestens zwei Punkte setzen.' : `Strecke: ${formatDistance(length, viewCrs)}`,
+        )
+      } else {
+        const area = polygonArea(points, viewCrs)
+        const perimeter = pathLength(
+          points.length >= 3 ? [...points, points[0]!] : points,
+          viewCrs,
+        )
+        onMeasureSummaryRef.current?.(
+          points.length < 3
+            ? 'Mindestens drei Punkte setzen.'
+            : `Fläche: ${formatArea(area, viewCrs)} · Umfang: ${formatDistance(perimeter, viewCrs)}`,
+        )
+      }
+    }
+
+    const onClick = (event: L.LeafletMouseEvent) => {
+      if (finished) return
+      points.push({ lat: event.latlng.lat, lng: event.latlng.lng })
+      redraw()
+    }
+    const onDblClick = (event: L.LeafletMouseEvent) => {
+      L.DomEvent.stop(event.originalEvent)
+      if (points.length > 0) points.pop()
+      finished = true
+      redraw()
+    }
+
+    map.on('click', onClick)
+    map.on('dblclick', onDblClick)
+    redraw()
+
+    return () => {
+      map.off('click', onClick)
+      map.off('dblclick', onDblClick)
+      map.doubleClickZoom.enable()
+      map.removeLayer(group)
+    }
+  }, [measureTool, measureClearKey, drawTool, mapReady, viewCrs])
 
   return <div ref={containerRef} className="h-full w-full" />
 }

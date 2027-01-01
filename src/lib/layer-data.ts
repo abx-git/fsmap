@@ -12,10 +12,12 @@ import {
   deleteFeaturesByLocId,
   ensureFeatureTable,
   insertFeature,
+  readFeatureCollection,
   updateFeatureGeometryInTable,
   updateFeatureMetadataInTable,
 } from './gpkg/fsmap-gpkg'
-import { bindableString } from './gpkg/fsmap-meta'
+import { bindableString, locIdFromProperties, metaFromFeatureProperties } from './gpkg/fsmap-meta'
+import { isPolygonGeometry, offsetGeometryForDuplicate } from './geometry-ops'
 
 export type DrawTool = 'point' | 'line' | 'polygon' | null
 
@@ -150,6 +152,58 @@ export async function appendFeatureToLayer(
     gp.close()
   }
   return { locId }
+}
+
+export async function duplicatePolygonFeature(
+  fs: WorkspaceFs,
+  config: MapConfig,
+  locId: string,
+  existingLocIds: Iterable<string>,
+): Promise<{ locId: string; layerId: string }> {
+  const sourceId = locId.trim()
+  if (!sourceId) throw new Error('locId fehlt.')
+
+  const gp = await readWorkspaceGeoPackage(fs, config)
+  try {
+    for (const layer of config.layers) {
+      const table = layerGpkgTable(layer)
+      const collection = readFeatureCollection(gp, table)
+      const feature = collection.features.find(
+        (item) => locIdFromProperties(item.properties) === sourceId,
+      )
+      if (!feature?.geometry) continue
+      if (!isPolygonGeometry(feature.geometry)) {
+        throw new Error('Nur Flächen können dupliziert werden.')
+      }
+      const prefix = layerIdPrefix(layer) ?? layer.id.toUpperCase().slice(0, 3)
+      const nextId = suggestLocIdForPrefix(prefix, existingLocIds)
+      const meta = metaFromFeatureProperties(feature.properties, sourceId)
+      const bezeichnung = meta.bezeichnung
+        ? `${String(meta.bezeichnung)} (Kopie)`
+        : `${nextId}`
+      await insertFeature(
+        gp,
+        table,
+        layer.type,
+        layerCrs(layer, config.crs),
+        nextId,
+        offsetGeometryForDuplicate(feature.geometry),
+        {
+          bezeichnung,
+          kategorie: meta.kategorie != null ? String(meta.kategorie) : '',
+          status: meta.status != null ? String(meta.status) : '',
+          kennzeichen: meta.kennzeichen != null ? String(meta.kennzeichen) : '',
+          pruefdatum: meta.pruefdatum != null ? String(meta.pruefdatum) : '',
+          notes: meta.notes != null ? String(meta.notes) : '',
+        },
+      )
+      await writeWorkspaceGeoPackage(fs, gp)
+      return { locId: nextId, layerId: layer.id }
+    }
+  } finally {
+    gp.close()
+  }
+  throw new Error(`Objekt „${sourceId}“ in keiner Ebene gefunden.`)
 }
 
 export async function updateFeatureGeometry(

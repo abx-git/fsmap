@@ -177,7 +177,7 @@ export function LayerManagePanel({
                   <p className="px-1 text-[10px] leading-snug text-zinc-500">
                     {drawTool
                       ? 'Weiteres Objekt: Karte antippen und Polygon/Linie/Punkt wie zuvor schließen. Fläche bleibt aktiv, bis Sie den Button erneut abwählen.'
-                      : 'Ebene wählen, Werkzeug antippen, auf der Karte zeichnen. Stammdaten rechts; Objekt anklicken zum Verschieben der Ecken.'}
+                      : 'Ebene wählen, Werkzeug antippen, auf der Karte zeichnen. Fläche anklicken: Ecken ziehen oder die Fläche selbst verschieben. Duplizieren im Detailpanel.'}
                   </p>
                 </div>
               )}
