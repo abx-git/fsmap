@@ -13,6 +13,7 @@ import {
   sanitizeGpkgTableName,
 } from './fsmap-meta'
 import { copyBytes, looksLikeGeoPackage } from './gpkg-bytes'
+import { installSqlJsBindGuard } from './gpkg-sql-bind-guard'
 import { loadEmptyGeoPackageTemplateForOpen } from './empty-template'
 
 const WORLD_BBOX = new BoundingBox(-180, 180, -90, 90)
@@ -75,7 +76,9 @@ export async function openGeoPackageBytes(bytes: Uint8Array | null): Promise<Geo
     )
   }
   try {
-    return await GeoPackageAPI.open(bytes)
+    const gp = await GeoPackageAPI.open(bytes)
+    installSqlJsBindGuard(gp)
+    return gp
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     if (/gpkg_geometry_columns|Unable to open GeoPackage/i.test(msg)) {
@@ -144,15 +147,28 @@ function attributeColumnSet(dao: FeatureDao): ReadonlySet<string> {
   return new Set(ctx.names.filter((name) => !ctx.skip.has(name)))
 }
 
-/** GeoPackage `create()` bindet jede Tabellenspalte – fehlende Werte werden zu sql.js-`undefined`. */
-function prefillUnsetAttributes(row: FeatureRow, dao: FeatureDao): void {
+/**
+ * GeoPackage `create()` bindet alle `columnNames` inkl. PK — Auto-`fid` bleibt sonst `undefined`.
+ */
+function prefillRowForSqlBind(row: FeatureRow, dao: FeatureDao): void {
   const ctx = daoAttributeContext(dao)
-  for (const name of ctx.names) {
-    if (ctx.skip.has(name)) continue
-    const current = row.getValueWithColumnName(name)
-    if (current === undefined || current === null) {
-      row.setValueWithColumnName(name, '')
+  const geomCol = dao.geometryColumns?.column_name ?? 'geom'
+  for (const name of row.columnNames) {
+    if (row.toDatabaseValue(name) !== undefined) continue
+    const column = row.getColumnWithColumnName(name)
+    if (!column) continue
+    if (name === geomCol) {
+      throw new Error('Geometrie konnte nicht in die GeoPackage geschrieben werden.')
     }
+    if (column.isPrimaryKey() && column.isAutoincrement()) {
+      row.setValueWithColumnName(name, null)
+      continue
+    }
+    if (ctx.skip.has(name)) {
+      row.setValueWithColumnName(name, null)
+      continue
+    }
+    row.setValueWithColumnName(name, '')
   }
 }
 
@@ -164,7 +180,7 @@ function addGeoJsonFeatureSafely(
 ): void {
   const origCreate = dao.create.bind(dao)
   dao.create = (object) => {
-    prefillUnsetAttributes(object as FeatureRow, dao)
+    prefillRowForSqlBind(object as FeatureRow, dao)
     return origCreate(object)
   }
   try {

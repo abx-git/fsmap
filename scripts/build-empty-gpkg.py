@@ -2,7 +2,6 @@
 """Leere fsmap-Vorlage: Ebene objekte (Polygon) mit fsmap-Metadaten-Spalten."""
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import geopandas as gpd
@@ -19,6 +18,23 @@ COLUMNS = [
 ]
 
 
+def patch_ogr_empty_gpkg(path: Path) -> None:
+    import sqlite3
+
+    con = sqlite3.connect(path)
+    try:
+        con.execute(
+            """
+            UPDATE gpkg_geometry_columns
+            SET geometry_type_name = 'POLYGON', z = 0, m = 0
+            WHERE table_name = 'objekte'
+            """
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
 def main() -> None:
     empty = {c: gpd.pd.Series(dtype="str") for c in COLUMNS}
     gdf = gpd.GeoDataFrame(empty, geometry=gpd.GeoSeries([], crs="EPSG:4326"))
@@ -26,6 +42,7 @@ def main() -> None:
         path = ROOT / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         gdf.to_file(path, driver="GPKG", layer="objekte")
+        patch_ogr_empty_gpkg(path)
         print(f"Wrote {path} ({path.stat().st_size} bytes)")
 
 
