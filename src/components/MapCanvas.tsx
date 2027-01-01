@@ -152,7 +152,6 @@ export function MapCanvas({
   measureToolRef.current = measureTool
   const recordsRef = useRef(records)
   recordsRef.current = records
-  const geometrySaveTimerRef = useRef<number | null>(null)
   const focusLocIdRef = useRef(focusLocId)
   focusLocIdRef.current = focusLocId
   const fittedRef = useRef(false)
@@ -514,28 +513,23 @@ export function MapCanvas({
 
     const disableEditing = enableGeometryEditing(targetLayer)
     if (!disableEditing) return
-    const disableMove = enableShapeTranslate(map, targetLayer, () => {
-      syncEditingMarkers(targetLayer!)
+    const saveGeometry = () => {
       const geometry = geoJsonFromLeafletLayer(targetLayer!)
       if (geometry) onGeometryEditedRef.current?.(selectedLocId, geometry)
-    })
-
-    const queueSave = () => {
-      if (geometrySaveTimerRef.current) window.clearTimeout(geometrySaveTimerRef.current)
-      geometrySaveTimerRef.current = window.setTimeout(() => {
-        geometrySaveTimerRef.current = null
-        const geometry = geoJsonFromLeafletLayer(targetLayer!)
-        if (geometry) onGeometryEditedRef.current?.(selectedLocId, geometry)
-      }, 450)
     }
+
+    const disableMove = enableShapeTranslate(map, targetLayer, () => {
+      syncEditingMarkers(targetLayer!)
+      saveGeometry()
+    })
 
     const onEditMove = (event: L.LeafletEvent) => {
       const layer = (event as L.DrawEvents.EditMove).layer
-      if (layerContainsRoot(targetLayer, layer)) queueSave()
+      if (layerContainsRoot(targetLayer, layer)) saveGeometry()
     }
     const onEditVertex = (event: L.LeafletEvent) => {
       const poly = (event as L.DrawEvents.EditVertex).poly
-      if (layerContainsRoot(targetLayer, poly)) queueSave()
+      if (layerContainsRoot(targetLayer, poly)) saveGeometry()
     }
 
     map.on(L.Draw.Event.EDITMOVE, onEditMove)
@@ -544,10 +538,7 @@ export function MapCanvas({
     return () => {
       map.off(L.Draw.Event.EDITMOVE, onEditMove)
       map.off(L.Draw.Event.EDITVERTEX, onEditVertex)
-      if (geometrySaveTimerRef.current) {
-        window.clearTimeout(geometrySaveTimerRef.current)
-        geometrySaveTimerRef.current = null
-      }
+      saveGeometry()
       disableMove?.()
       disableEditing?.()
     }

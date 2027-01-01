@@ -206,7 +206,7 @@ export async function duplicatePolygonFeature(
   throw new Error(`Objekt „${sourceId}“ in keiner Ebene gefunden.`)
 }
 
-/** Hält die geladene GeoJSON-Geometrie mit der gerade gespeicherten Form gleich. */
+/** Hält die geladene GeoJSON-Geometrie mit der aktuellen Form gleich. */
 export function replaceFeatureGeometry(
   layers: LoadedLayer[],
   locId: string,

@@ -189,6 +189,7 @@ export default function App() {
 
   const loadedRef = useRef(loaded)
   loadedRef.current = loaded
+  const geometryWriteRef = useRef(Promise.resolve())
 
   const refreshLoc = useCallback(
     async (locId: string | null) => {
@@ -522,19 +523,27 @@ export default function App() {
   const handleGeometryEdited = useCallback(
     (locId: string, geometry: GeoJSON.Geometry) => {
       if (!canEditData || !fs || !loaded) return
-      void (async () => {
-        try {
-          await updateFeatureGeometry(fs, loaded.config, locId, geometry)
-          setLoaded((prev) =>
-            prev ? { ...prev, layers: replaceFeatureGeometry(prev.layers, locId, geometry) } : prev,
-          )
+      const current = loaded.layers
+        .flatMap((layer) => layer.geojson.features)
+        .find((feature) => locIdFromProperties(feature.properties) === locId)
+      if (current && JSON.stringify(current.geometry) === JSON.stringify(geometry)) return
+
+      setLoaded((prev) =>
+        prev ? { ...prev, layers: replaceFeatureGeometry(prev.layers, locId, geometry) } : prev,
+      )
+
+      const config = loaded.config
+      geometryWriteRef.current = geometryWriteRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          await updateFeatureGeometry(fs, config, locId, geometry)
           if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, locId)
-        } catch (err) {
+        })
+        .catch((err: unknown) => {
           setError(err instanceof Error ? err.message : String(err))
-        }
-      })()
+        })
     },
-    [canEditData, fs, loaded],
+    [canEditData, embedBoot, fs, loaded],
   )
 
   const handleDrawCreated = (leafletLayer: L.Layer) => {
