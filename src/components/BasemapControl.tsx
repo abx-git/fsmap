@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { BASEMAP_DEFINITIONS, basemapIdsForCrs } from '../lib/basemaps'
-import { CRS_OPTIONS } from '../lib/map-crs'
 import type { BasemapId, CrsName } from '../types'
 
 type BasemapControlProps = {
-  crs: CrsName
+  /** Aktive Ebene bestimmt verfügbare Web-Basemaps (keine globale Projektion mehr hier). */
+  viewCrs: CrsName
   basemap: BasemapId
   localTiles: boolean
   canPersist: boolean
@@ -12,12 +12,11 @@ type BasemapControlProps = {
   localTilesAvailable?: boolean
   tilesLinked?: boolean
   onChange: (next: { basemap: BasemapId; localTiles: boolean }) => void
-  onCrsChange: (nextCrs: CrsName) => void
   onLinkTiles?: () => void
 }
 
 export function BasemapControl({
-  crs,
+  viewCrs,
   basemap,
   localTiles,
   canPersist,
@@ -25,13 +24,12 @@ export function BasemapControl({
   localTilesAvailable,
   tilesLinked,
   onChange,
-  onCrsChange,
   onLinkTiles,
 }: BasemapControlProps) {
   const [open, setOpen] = useState(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 768,
   )
-  const options = basemapIdsForCrs(crs)
+  const options = basemapIdsForCrs(viewCrs)
 
   return (
     <div className="pointer-events-auto w-full rounded-lg border border-zinc-200 bg-white/95 p-2 shadow-md backdrop-blur md:w-64">
@@ -45,20 +43,9 @@ export function BasemapControl({
       </button>
       {open && (
         <div className="mt-1 space-y-2 px-1">
-          <label className="block text-[11px] font-medium text-zinc-600">Projektion</label>
-          <select
-            className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900"
-            value={crs}
-            onChange={(e) => onCrsChange(e.target.value as CrsName)}
-          >
-            {CRS_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
           <p className="text-[10px] leading-snug text-zinc-500">
-            {CRS_OPTIONS.find((o) => o.id === crs)?.hint}
+            Projektion folgt der <strong>aktiven Ebene</strong> (beim Anlegen der Ebene
+            festgelegt). Hier nur Basemap und Kacheln.
           </p>
           <label className="block text-[11px] font-medium text-zinc-600">Basemap</label>
           <select

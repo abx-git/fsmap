@@ -25,7 +25,9 @@ import {
 } from './lib/layer-data'
 import { geoJsonFromLeafletLayer } from './lib/map-geometry'
 import { basemapAfterCrsChange } from './lib/map-crs'
-import { patchMapConfigBasemap, patchMapConfigCrs } from './lib/save-map-config'
+import { basemapIdsForCrs } from './lib/basemaps'
+import { mapViewCrs } from './lib/layer-crs'
+import { patchMapConfigBasemap } from './lib/save-map-config'
 import { LayerCreateDialog } from './components/LayerCreateDialog'
 import { GpkgFolderPromptDialog } from './components/GpkgFolderPromptDialog'
 import { NewProjectDialog, type NewProjectOptions } from './components/NewProjectDialog'
@@ -425,15 +427,16 @@ export default function App() {
     setLayerDialogOpen(true)
   }
 
-  const submitNewLayer = (value: { label: string; idPrefix?: string }) => {
+  const submitNewLayer = (value: { label: string; idPrefix?: string; crs: CrsName }) => {
     if (!fs || !loaded || !configPath) return
     void (async () => {
       setDataBusy(true)
       try {
         const configs = loaded.layers.map((l) => l.config)
-        const created = newLayerConfig(configs, {
+        const created = newLayerConfig(configs, loaded.config.crs, {
           label: value.label,
           idPrefix: value.idPrefix,
+          crs: value.crs,
         })
         const nextConfigs = [...configs, created]
         await writeMapConfigLayers(fs, configPath, nextConfigs)
@@ -567,11 +570,21 @@ export default function App() {
     })()
   }
 
-  const applyViewBackground = (next: {
-    crs: CrsName
-    basemap: BasemapId
-    localTiles: boolean
-  }) => {
+  const viewCrs = useMemo(
+    () => (loaded ? mapViewCrs(loaded, activeLayerId) : ('EPSG3857' as CrsName)),
+    [loaded, activeLayerId],
+  )
+
+  useEffect(() => {
+    if (!loaded) return
+    const allowed = basemapIdsForCrs(viewCrs)
+    if (allowed.includes(basemap)) return
+    const next = basemapAfterCrsChange(viewCrs, basemap, localTiles)
+    setBasemap(next.basemap)
+    setLocalTiles(next.localTiles)
+  }, [viewCrs, loaded, basemap, localTiles])
+
+  const applyViewBackground = (next: { basemap: BasemapId; localTiles: boolean }) => {
     setBasemap(next.basemap)
     setLocalTiles(next.localTiles)
     setLoaded((prev) =>
@@ -580,7 +593,6 @@ export default function App() {
             ...prev,
             config: {
               ...prev.config,
-              crs: next.crs,
               basemap: next.basemap,
               localTiles: next.localTiles,
             },
@@ -591,39 +603,13 @@ export default function App() {
 
   const handleBasemapChange = (next: { basemap: BasemapId; localTiles: boolean }) => {
     if (!loaded) return
-    applyViewBackground({
-      crs: loaded.config.crs,
-      basemap: next.basemap,
-      localTiles: next.localTiles,
-    })
+    applyViewBackground(next)
     if (!canPersistBasemap || !fs || !configPath) return
     void (async () => {
       setSavingBasemap(true)
       try {
         await patchMapConfigBasemap(fs, configPath, loaded.config, next)
         if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'basemap')
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
-      } finally {
-        setSavingBasemap(false)
-      }
-    })()
-  }
-
-  const handleCrsChange = (nextCrs: CrsName) => {
-    if (!loaded || nextCrs === loaded.config.crs) return
-    const nextBasemap = basemapAfterCrsChange(nextCrs, basemap, localTiles)
-    applyViewBackground({
-      crs: nextCrs,
-      basemap: nextBasemap.basemap,
-      localTiles: nextBasemap.localTiles,
-    })
-    if (!canPersistBasemap || !fs || !configPath) return
-    void (async () => {
-      setSavingBasemap(true)
-      try {
-        await patchMapConfigCrs(fs, configPath, loaded.config, nextCrs)
-        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'projection')
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
       } finally {
@@ -719,6 +705,7 @@ export default function App() {
       <LayerCreateDialog
         open={layerDialogOpen}
         busy={dataBusy}
+        projectDefaultCrs={loaded.config.crs}
         onCancel={() => setLayerDialogOpen(false)}
         onSubmit={submitNewLayer}
       />
@@ -728,6 +715,7 @@ export default function App() {
           <MapCanvas
             fs={fs}
             loaded={loaded}
+            viewCrs={viewCrs}
             basemap={basemap}
             localTiles={localTiles}
             visibleLayers={visibleLayers}
@@ -748,7 +736,7 @@ export default function App() {
               <SearchBox query={query} hits={filtered} onQuery={setQuery} onPick={pickHit} />
             </div>
             <BasemapControl
-              crs={loaded.config.crs}
+              viewCrs={viewCrs}
               basemap={basemap}
               localTiles={localTiles}
               canPersist={canPersistBasemap}
@@ -756,10 +744,10 @@ export default function App() {
               localTilesAvailable={localTilesAvailable}
               tilesLinked={tilesLinked}
               onChange={handleBasemapChange}
-              onCrsChange={handleCrsChange}
               onLinkTiles={!embedMode ? () => void handleLinkTiles() : undefined}
             />
             <LayerManagePanel
+              projectDefaultCrs={loaded.config.crs}
               layers={loaded.layers.map((layer) => layer.config)}
               visible={visibleLayers}
               activeLayerId={activeLayerId}

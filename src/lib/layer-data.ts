@@ -1,4 +1,5 @@
-import type { FlatMeta, MapConfig, MapLayerConfig } from '../types'
+import type { CrsName, FlatMeta, MapConfig, MapLayerConfig } from '../types'
+import { layerCrs } from './layer-crs'
 import type { WorkspaceFs } from './workspace-fs'
 import { parseMapConfig, serializeMapConfig } from './map-config'
 import { DEFAULT_GPKG_FILE } from './gpkg/fsmap-gpkg'
@@ -66,7 +67,8 @@ function defaultIdPrefix(layerId: string, tableName: string): string {
 
 export function newLayerConfig(
   layers: MapLayerConfig[],
-  options: { label: string; idPrefix?: string },
+  projectDefaultCrs: CrsName,
+  options: { label: string; idPrefix?: string; crs?: CrsName },
 ): MapLayerConfig {
   const base = slugId(options.label) || 'ebene'
   let id = base
@@ -77,6 +79,7 @@ export function newLayerConfig(
   }
   const table = id.replace(/[^a-zA-Z0-9_]/g, '_')
   const prefix = options.idPrefix?.trim() || defaultIdPrefix(id, table)
+  const crs = options.crs ?? projectDefaultCrs
   return {
     id,
     label: options.label.trim() || id,
@@ -84,6 +87,7 @@ export function newLayerConfig(
     table,
     type: 'mixed',
     visible: true,
+    crs,
     idPrefix: prefix.toUpperCase(),
   }
 }
@@ -116,7 +120,7 @@ export async function ensureEmptyLayerTable(
 ): Promise<void> {
   const gp = await readWorkspaceGeoPackage(fs, config)
   try {
-    await ensureFeatureTable(gp, layerGpkgTable(layer), layer.type, config.crs)
+    await ensureFeatureTable(gp, layerGpkgTable(layer), layer.type, layerCrs(layer, config.crs))
     await writeWorkspaceGeoPackage(fs, gp)
   } finally {
     gp.close()
@@ -138,7 +142,7 @@ export async function appendFeatureToLayer(
   const gp = await readWorkspaceGeoPackage(fs, config)
   try {
     const table = layerGpkgTable(layer)
-    await insertFeature(gp, table, layer.type, config.crs, locId, geometry, {
+    await insertFeature(gp, table, layer.type, layerCrs(layer, config.crs), locId, geometry, {
       bezeichnung: locId,
     })
     await writeWorkspaceGeoPackage(fs, gp)

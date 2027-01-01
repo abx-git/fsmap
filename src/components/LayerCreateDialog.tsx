@@ -1,19 +1,41 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { CRS_OPTIONS } from '../lib/map-crs'
+import type { CrsName } from '../types'
 
 type LayerCreateDialogProps = {
   open: boolean
   busy?: boolean
+  /** Projekt-Standard, Voreinstellung für neue Ebenen. */
+  projectDefaultCrs: CrsName
   onCancel: () => void
-  onSubmit: (value: { label: string; idPrefix?: string }) => void
+  onSubmit: (value: { label: string; idPrefix?: string; crs: CrsName }) => void
 }
 
-export function LayerCreateDialog({ open, busy, onCancel, onSubmit }: LayerCreateDialogProps) {
+export function LayerCreateDialog({
+  open,
+  busy,
+  projectDefaultCrs,
+  onCancel,
+  onSubmit,
+}: LayerCreateDialogProps) {
   const titleId = useId()
   const [label, setLabel] = useState('')
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [prefix, setPrefix] = useState('')
+  const [crs, setCrs] = useState<CrsName>(projectDefaultCrs)
+
+  useEffect(() => {
+    if (open) {
+      setLabel('')
+      setPrefix('')
+      setShowAdvanced(false)
+      setCrs(projectDefaultCrs)
+    }
+  }, [open, projectDefaultCrs])
 
   if (!open) return null
+
+  const crsHint = CRS_OPTIONS.find((o) => o.id === crs)?.hint
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-[2000] flex items-center justify-center bg-black/40 p-4">
@@ -42,6 +64,38 @@ export function LayerCreateDialog({ open, busy, onCancel, onSubmit }: LayerCreat
               autoFocus
             />
           </label>
+          <div className="block text-sm">
+            <span className="text-zinc-700">Projektion</span>
+            <div className="mt-1 space-y-1">
+              {CRS_OPTIONS.map((opt) => (
+                <label
+                  key={opt.id}
+                  className="flex cursor-pointer items-start gap-2 rounded-md border border-zinc-200 px-2 py-1.5 has-[:checked]:border-teal-600 has-[:checked]:bg-teal-50/50"
+                >
+                  <input
+                    type="radio"
+                    name="layer-crs"
+                    className="mt-0.5"
+                    checked={crs === opt.id}
+                    onChange={() => setCrs(opt.id)}
+                  />
+                  <span>
+                    <span className="font-medium text-zinc-900">{opt.label}</span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-zinc-600">
+                      {opt.hint}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {crsHint && (
+              <p className="mt-1 text-[11px] text-zinc-500">
+                Die Kartenansicht wechselt zur Projektion der <strong>aktiven</strong> Ebene.
+                Später änderbar ist die Projektion einer Ebene nicht (Geometrien behalten ihr
+                Koordinatensystem).
+              </p>
+            )}
+          </div>
           <button
             type="button"
             className="text-xs font-medium text-teal-800 hover:underline"
@@ -81,6 +135,7 @@ export function LayerCreateDialog({ open, busy, onCancel, onSubmit }: LayerCreat
               onSubmit({
                 label: label.trim(),
                 idPrefix: prefix.trim() || undefined,
+                crs,
               })
             }
           >

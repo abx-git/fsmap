@@ -29,6 +29,8 @@ export type MapLayerConfig = {
   table?: string
   type: LayerKind
   visible: boolean
+  /** Anzeige- und Geometrie-Kontext dieser Ebene (fehlt → Projekt-Standard `MapConfig.crs`). */
+  crs?: CrsName
   /** Präfix für automatische Objekt-IDs (loc_id). */
   idPrefix?: string
   /** @deprecated Alias für `idPrefix` in alten map.config.json. */
@@ -41,6 +43,7 @@ export type MapLayerConfig = {
 export type MapConfig = {
   version: 2
   title: string
+  /** Standard-Projektion für neue Ebenen und Fallback, wenn eine Ebene kein `crs` hat. */
   crs: CrsName
   center: [number, number]
   initialZoom: number

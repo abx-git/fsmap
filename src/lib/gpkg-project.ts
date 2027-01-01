@@ -29,6 +29,7 @@ export function defaultSidecarConfig(options: {
       type: 'mixed',
       visible: true,
       idPrefix: 'OBJ',
+      crs: options.crs,
     },
   ]
   return {
@@ -50,6 +51,7 @@ export function defaultSidecarConfig(options: {
       table: layer.table || layer.id,
       type: layer.type,
       visible: layer.visible,
+      ...(layer.crs ? { crs: layer.crs } : {}),
       ...(layer.idPrefix ? { idPrefix: layer.idPrefix } : {}),
       ...(layer.styleField ? { styleField: layer.styleField } : {}),
       ...(layer.styleMap ? { styleMap: layer.styleMap } : {}),

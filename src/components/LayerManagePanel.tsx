@@ -1,10 +1,17 @@
 import { useState } from 'react'
 import { Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { DrawTool } from '../lib/layer-data'
-import type { DatasetRecord, LayerKind, MapLayerConfig } from '../types'
+import { layerCrs } from '../lib/layer-crs'
+import { CRS_OPTIONS } from '../lib/map-crs'
+import type { CrsName, DatasetRecord, LayerKind, MapLayerConfig } from '../types'
 import { LayerObjectList } from './LayerObjectList'
 
+function crsLabel(crs: CrsName): string {
+  return CRS_OPTIONS.find((o) => o.id === crs)?.label ?? crs
+}
+
 type LayerManagePanelProps = {
+  projectDefaultCrs: CrsName
   layers: MapLayerConfig[]
   visible: Record<string, boolean>
   activeLayerId: string | null
@@ -33,6 +40,7 @@ const KIND_LABEL: Record<LayerKind, string> = {
 }
 
 export function LayerManagePanel({
+  projectDefaultCrs,
   layers,
   visible,
   activeLayerId,
@@ -107,6 +115,7 @@ export function LayerManagePanel({
                   </div>
                   <p className="pl-6 text-[10px] text-zinc-500">
                     {KIND_LABEL[layer.type]}
+                    {` · ${crsLabel(layerCrs(layer, projectDefaultCrs))}`}
                     {layer.idPrefix ? ` · ${layer.idPrefix}` : ''}
                   </p>
                 </li>

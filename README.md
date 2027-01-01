@@ -12,8 +12,22 @@
 
 ## Sidecar (`*.fsmap.json`, Version 2)
 
-- `basemap`, `crs`, `center`, Zoom, `layers[]` mit `table` + `type`
+- Karten-**Projekt**: `title`, `center`, Zoom-Grenzen, `basemap`, `localTiles`, `tilesDir`
+- `crs` auf Projektebene = **Standard-Projektion** für neue Ebenen und Fallback, wenn eine Ebene kein eigenes `crs` hat
+- `layers[]`: `table`, `type`, optional `idPrefix`, optional **`crs`** (Projektion der Ebene — beim Anlegen festlegen; später nicht änderbar)
 - `localTiles: true` und `tilesDir: "tiles"` wenn Kacheln im Nachbarordner oder über „Kachelordner auswählen“ verknüpft sind
+
+### Wo Eigenschaften gesetzt werden
+
+| Eigenschaft | Anlegen | Ändern in der UI |
+|-------------|---------|------------------|
+| Projektion | Neues Projekt (Standard) + **Neue Ebene** | nicht (Wechsel nur durch aktive Ebene in der Ansicht) |
+| Basemap / lokale Kacheln | Neues Projekt | Panel **Hintergrund** (Sidecar) |
+| Ebene (Tabelle, Präfix, Typ mixed) | **Neue Ebene** | löschen; Objekte zeichnen / Stammdaten |
+| Feature-Geometrie & Metadaten | Zeichnen / Detailpanel | Detailpanel, Karte (Geometrie bearbeiten) |
+| Sichtbarkeit Ebene | Sidecar `visible` | Checkbox in **Ebenen & Daten** (Session) |
+
+Die **Leaflet-Ansicht** (GPS vs. Pixel) folgt der Projektion der **aktiven Ebene**.
 
 ## fsidx-Einbettung
 

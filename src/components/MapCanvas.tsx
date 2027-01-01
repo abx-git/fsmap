@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet-draw'
 import type { DrawTool } from '../lib/layer-data'
-import type { BasemapId, DatasetRecord, LoadedMap } from '../types'
+import type { BasemapId, CrsName, DatasetRecord, LoadedMap } from '../types'
 import { basemapDefinition } from '../lib/basemaps'
 import { addWebBasemapLayer } from '../lib/web-basemap-layer'
 import { createLocalTileLayer } from '../lib/local-tile-layer'
@@ -23,6 +23,8 @@ import type { WorkspaceFs } from '../lib/workspace-fs'
 type MapCanvasProps = {
   fs: WorkspaceFs
   loaded: LoadedMap
+  /** Projektion der aktiven Ebene (Leaflet-CRS). */
+  viewCrs: CrsName
   basemap: BasemapId
   localTiles: boolean
   visibleLayers: Record<string, boolean>
@@ -118,6 +120,7 @@ export function MapCanvas({
   onDrawCreated,
   onGeometryEdited,
   onLocalTilesAvailability,
+  viewCrs,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
@@ -147,10 +150,10 @@ export function MapCanvas({
     const container = containerRef.current
     if (!container) return
 
-    const epoch = workspaceMapEpoch(fs.name, loaded.config.crs)
-    const crs = loaded.config.crs === 'Simple' ? L.CRS.Simple : L.CRS.EPSG3857
-    const useWebBasemap = useWebBasemapActive(basemap, loaded.config.crs)
-    const viewZoom = mapZoomLimitsForView(loaded.config, useWebBasemap)
+    const epoch = workspaceMapEpoch(fs.name, viewCrs)
+    const crs = viewCrs === 'Simple' ? L.CRS.Simple : L.CRS.EPSG3857
+    const useWebBasemap = useWebBasemapActive(basemap, viewCrs)
+    const viewZoom = mapZoomLimitsForView({ ...loaded.config, crs: viewCrs }, useWebBasemap)
 
     const map = L.map(container, {
       crs,
@@ -198,19 +201,19 @@ export function MapCanvas({
       bundlesRef.current = new Map()
       setMapReady(false)
     }
-  }, [fs, loaded.config.crs])
+  }, [fs, viewCrs, loaded.config.center, loaded.config.initialZoom])
 
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
-    const useWebBasemap = useWebBasemapActive(basemap, loaded.config.crs)
-    const viewZoom = mapZoomLimitsForView(loaded.config, useWebBasemap)
+    const useWebBasemap = useWebBasemapActive(basemap, viewCrs)
+    const viewZoom = mapZoomLimitsForView({ ...loaded.config, crs: viewCrs }, useWebBasemap)
     map.setMinZoom(viewZoom.minZoom)
     map.setMaxZoom(viewZoom.maxZoom)
     const z = map.getZoom()
     if (z < viewZoom.minZoom) map.setZoom(viewZoom.minZoom)
     else if (z > viewZoom.maxZoom) map.setZoom(viewZoom.maxZoom)
-  }, [mapReady, basemap, loaded.config, loaded.config.crs])
+  }, [mapReady, basemap, loaded.config, viewCrs])
 
   useEffect(() => {
     const map = mapRef.current
@@ -221,11 +224,11 @@ export function MapCanvas({
       webBasemapLayerRef.current = null
     }
 
-    const useWebBasemap = useWebBasemapActive(basemap, loaded.config.crs)
+    const useWebBasemap = useWebBasemapActive(basemap, viewCrs)
     if (!useWebBasemap) return
 
-    const viewZoom = mapZoomLimitsForView(loaded.config, true)
-    const layer = addWebBasemapLayer(map, basemap, loaded.config.crs, viewZoom.maxZoom)
+    const viewZoom = mapZoomLimitsForView({ ...loaded.config, crs: viewCrs }, true)
+    const layer = addWebBasemapLayer(map, basemap, viewCrs, viewZoom.maxZoom)
     webBasemapLayerRef.current = layer
 
     return () => {
@@ -234,7 +237,7 @@ export function MapCanvas({
         webBasemapLayerRef.current = null
       }
     }
-  }, [mapReady, basemap, loaded.config, loaded.config.crs])
+  }, [mapReady, basemap, loaded.config, viewCrs])
 
   useEffect(() => {
     const map = mapRef.current
@@ -342,8 +345,8 @@ export function MapCanvas({
       if (layerBounds.isValid()) bounds.extend(layerBounds)
     }
     if (bounds.isValid() && !fittedRef.current && !focusLocId) {
-      const useWeb = useWebBasemapActive(basemap, loaded.config.crs)
-      const viewZoom = mapZoomLimitsForView(loaded.config, useWeb)
+      const useWeb = useWebBasemapActive(basemap, viewCrs)
+      const viewZoom = mapZoomLimitsForView({ ...loaded.config, crs: viewCrs }, useWeb)
       map.fitBounds(bounds, {
         padding: [36, 36],
         maxZoom: Math.max(viewZoom.maxZoom, loaded.config.initialZoom, 4),
@@ -351,7 +354,7 @@ export function MapCanvas({
       fittedRef.current = true
       savedViewRef.current = savedViewFromMap(map)
     }
-  }, [loaded.layers, visibleLayers, mapReady, focusLocId, basemap, loaded.config])
+  }, [loaded.layers, visibleLayers, mapReady, focusLocId, basemap, loaded.config, viewCrs])
 
   useEffect(() => {
     const map = mapRef.current
@@ -401,8 +404,8 @@ export function MapCanvas({
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady || !focusLocId) return
-    const useWeb = useWebBasemapActive(basemap, loaded.config.crs)
-    const viewZoom = mapZoomLimitsForView(loaded.config, useWeb)
+    const useWeb = useWebBasemapActive(basemap, viewCrs)
+    const viewZoom = mapZoomLimitsForView({ ...loaded.config, crs: viewCrs }, useWeb)
     const currentZoom = map.getZoom()
 
     for (const bundle of bundlesRef.current.values()) {
@@ -426,7 +429,7 @@ export function MapCanvas({
       }
       break
     }
-  }, [focusLocId, basemap, loaded.config, mapReady])
+  }, [focusLocId, basemap, loaded.config, mapReady, viewCrs])
 
   useEffect(() => {
     const map = mapRef.current

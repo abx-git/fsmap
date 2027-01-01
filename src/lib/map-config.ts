@@ -91,6 +91,8 @@ function parseLayer(value: unknown, index: number): MapLayerConfig | null {
     id.replace(/[^a-zA-Z0-9_]/g, '_')
   const idPrefix =
     asString(value.idPrefix).trim() || asString(value.rbasePrefix).trim() || undefined
+  const crsRaw = asString(value.crs).trim()
+  const layerCrs = crsRaw ? parseCrs(value.crs) : undefined
   return {
     id,
     label: asString(value.label, id),
@@ -98,6 +100,7 @@ function parseLayer(value: unknown, index: number): MapLayerConfig | null {
     table,
     type: parseLayerKind(value.type),
     visible: asBoolean(value.visible, true),
+    ...(layerCrs ? { crs: layerCrs } : {}),
     ...(idPrefix ? { idPrefix } : {}),
     styleField: asString(value.styleField).trim() || undefined,
     styleMap: parseStyleMap(value.styleMap),
@@ -174,6 +177,7 @@ export function serializeMapConfig(config: MapConfig): string {
       table: layer.table || layer.id,
       type: layer.type,
       visible: layer.visible,
+      ...(layer.crs ? { crs: layer.crs } : {}),
       ...(layer.idPrefix ? { idPrefix: layer.idPrefix } : {}),
       ...(layer.styleField ? { styleField: layer.styleField } : {}),
       ...(layer.styleMap ? { styleMap: layer.styleMap } : {}),
