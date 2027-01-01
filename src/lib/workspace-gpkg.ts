@@ -15,6 +15,77 @@ export function supportsDirectoryPicker(): boolean {
   return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
 }
 
+/** Prüft, ob `fileName` direkt in diesem Ordner liegt. */
+export async function directoryContainsFile(
+  dir: FileSystemDirectoryHandle,
+  fileName: string,
+): Promise<boolean> {
+  try {
+    await dir.getFileHandle(fileName)
+    return true
+  } catch {
+    return false
+  }
+}
+
+type ResolveParentOptions = {
+  mode?: 'read' | 'readwrite'
+  /** Wenn true: kurzer Hinweis, bevor der Ordnerdialog kommt (z. B. Brave ohne `getParent`). */
+  confirmDirectoryPick?: boolean
+}
+
+/**
+ * Ordner neben der GeoPackage — für Sidecar und optional `tiles/`.
+ * Chromium ohne `FileSystemHandle.getParent()` (u. a. Brave): Ordner manuell wählen.
+ */
+export async function resolveParentDirectoryForGpkg(
+  gpkg: FileSystemFileHandle,
+  options: ResolveParentOptions = {},
+): Promise<FileSystemDirectoryHandle> {
+  const mode = options.mode ?? 'readwrite'
+  const fileName = gpkg.name
+
+  const withParent = gpkg as FileSystemFileHandle & {
+    getParent?: () => Promise<FileSystemDirectoryHandle>
+  }
+  if (typeof withParent.getParent === 'function') {
+    try {
+      const parent = await withParent.getParent()
+      if (parent && (await directoryContainsFile(parent, fileName))) {
+        return parent
+      }
+    } catch {
+      /* Ordnerdialog */
+    }
+  }
+
+  if (!supportsDirectoryPicker() || !window.showDirectoryPicker) {
+    throw new Error(
+      'Zugriff auf den Ordner der GeoPackage ist nötig (Sidecar speichern). Ihr Browser unterstützt weder getParent noch showDirectoryPicker.',
+    )
+  }
+
+  if (options.confirmDirectoryPick !== false && typeof window.confirm === 'function') {
+    const ok = window.confirm(
+      `Ordner zu „${fileName}“ wählen\n\nIhr Browser verknüpft die Datei nicht automatisch mit ihrem Ordner (häufig bei Brave). Im nächsten Dialog bitte genau den Ordner auswählen, in dem „${fileName}“ liegt.`,
+    )
+    if (!ok) {
+      throw new DOMException('The user aborted a request.', 'AbortError')
+    }
+  }
+
+  const parent = await window.showDirectoryPicker({
+    id: 'fsmap-gpkg-parent',
+    mode,
+  })
+  if (!(await directoryContainsFile(parent, fileName))) {
+    throw new Error(
+      `Im gewählten Ordner liegt nicht „${fileName}“. Bitte denselben Ordner wie bei der GeoPackage-Auswahl wählen.`,
+    )
+  }
+  return parent
+}
+
 export async function pickGeoPackageFile(): Promise<{
   gpkg: FileSystemFileHandle
   parent: FileSystemDirectoryHandle
@@ -31,18 +102,7 @@ export async function pickGeoPackageFile(): Promise<{
         },
       ],
     })
-    const withParent = gpkg as FileSystemFileHandle & {
-      getParent?: () => Promise<FileSystemDirectoryHandle>
-    }
-    let parent: FileSystemDirectoryHandle | null = null
-    if (withParent.getParent) {
-      parent = await withParent.getParent()
-    }
-    if (!parent) {
-      throw new Error(
-        'Der Browser liefert keinen Zugriff auf den Ordner der GeoPackage-Datei. Bitte Chrome oder Edge verwenden.',
-      )
-    }
+    const parent = await resolveParentDirectoryForGpkg(gpkg, { mode: 'readwrite' })
     return { gpkg, parent }
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return null
@@ -79,13 +139,10 @@ export async function pickNewGeoPackageFile(): Promise<{
         },
       ],
     })
-    const withParent = gpkg as FileSystemFileHandle & {
-      getParent?: () => Promise<FileSystemDirectoryHandle>
-    }
-    const parent = withParent.getParent ? await withParent.getParent() : null
-    if (!parent) {
-      throw new Error('Ordner der neuen GeoPackage-Datei nicht verfügbar.')
-    }
+    const parent = await resolveParentDirectoryForGpkg(gpkg, {
+      mode: 'readwrite',
+      confirmDirectoryPick: true,
+    })
     return { gpkg, parent }
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return null

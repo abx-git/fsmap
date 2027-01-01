@@ -28,7 +28,8 @@ export function Welcome({ canPick, busy, error, onOpen, onCreate, onSample }: We
           Koordinaten). Geometrie und Stammdaten liegen ausschließlich in der GeoPackage. Als
           optionaler XYZ-Hintergrund können Sie ein separates{' '}
           <span className="font-mono text-xs">Kachelverzeichnis</span> verknüpfen — so bleiben große
-          Kachelsets außerhalb der Datei.
+          Kachelsets außerhalb der Datei. In Brave o. Ä. wählen Sie nach der Datei ggf. noch einmal
+          den Ordner, in dem die GeoPackage liegt (Sidecar-Zugriff).
         </p>
         <div className="mt-5 flex flex-col gap-2">
           <button
