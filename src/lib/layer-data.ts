@@ -1,4 +1,4 @@
-import type { FlatMeta, LayerKind, MapConfig, MapLayerConfig } from '../types'
+import type { FlatMeta, MapConfig, MapLayerConfig } from '../types'
 import type { WorkspaceFs } from './workspace-fs'
 import { parseMapConfig, serializeMapConfig } from './map-config'
 import { DEFAULT_GPKG_FILE } from './gpkg/fsmap-gpkg'
@@ -57,9 +57,16 @@ function layerIdPrefix(layer: MapLayerConfig): string | undefined {
   return layer.idPrefix?.trim() || undefined
 }
 
+function defaultIdPrefix(layerId: string, tableName: string): string {
+  const fromTable = tableName.replace(/_/g, '').toUpperCase()
+  if (fromTable.length >= 2) return fromTable.slice(0, 3)
+  const fromId = layerId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+  return (fromId.slice(0, 3) || 'OBJ').toUpperCase()
+}
+
 export function newLayerConfig(
   layers: MapLayerConfig[],
-  options: { label: string; type: LayerKind; idPrefix?: string },
+  options: { label: string; idPrefix?: string },
 ): MapLayerConfig {
   const base = slugId(options.label) || 'ebene'
   let id = base
@@ -68,15 +75,16 @@ export function newLayerConfig(
     id = `${base}-${n}`
     n += 1
   }
-  const prefix = options.idPrefix?.trim()
+  const table = id.replace(/[^a-zA-Z0-9_]/g, '_')
+  const prefix = options.idPrefix?.trim() || defaultIdPrefix(id, table)
   return {
     id,
     label: options.label.trim() || id,
     file: DEFAULT_GPKG_FILE,
-    table: id.replace(/[^a-zA-Z0-9_]/g, '_'),
-    type: options.type,
+    table,
+    type: 'mixed',
     visible: true,
-    ...(prefix ? { idPrefix: prefix.toUpperCase() } : {}),
+    idPrefix: prefix.toUpperCase(),
   }
 }
 

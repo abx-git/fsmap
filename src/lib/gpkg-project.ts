@@ -26,8 +26,9 @@ export function defaultSidecarConfig(options: {
       label: 'Objekte',
       file: DEFAULT_GPKG_FILE,
       table: 'objekte',
-      type: 'polygon',
+      type: 'mixed',
       visible: true,
+      idPrefix: 'OBJ',
     },
   ]
   return {
@@ -90,7 +91,7 @@ export async function bootstrapNewGpkgProject(
 ): Promise<void> {
   if (!fs.writeBlob || !fs.writeText) throw new Error('Schreibzugriff fehlt.')
   await ensureGpkgWorkspaceWriteAccess(fs)
-  const layers = [{ table: 'objekte', type: 'polygon' as LayerKind }]
+  const layers = [{ table: 'objekte', type: 'mixed' as LayerKind }]
   const bytes = await createFreshGeoPackageBytes(options.crs, layers)
   await fs.writeBlob(
     fs.gpkgName,
@@ -105,8 +106,9 @@ export async function bootstrapNewGpkgProject(
         label: 'Objekte',
         file: DEFAULT_GPKG_FILE,
         table: 'objekte',
-        type: 'polygon',
+        type: 'mixed',
         visible: true,
+        idPrefix: 'OBJ',
       },
     ],
   })
@@ -159,7 +161,7 @@ export async function discoverLayersFromGpkg(gp: GeoPackage): Promise<MapLayerCo
     label: table,
     file: DEFAULT_GPKG_FILE,
     table,
-    type: 'polygon' as LayerKind,
+    type: 'mixed' as LayerKind,
     visible: true,
   }))
 }

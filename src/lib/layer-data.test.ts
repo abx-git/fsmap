@@ -7,11 +7,13 @@ describe('layer-data', () => {
     expect(suggestLocIdForPrefix('FWS', ['FWS-015'])).toMatch(/^FWS-/)
   })
 
-  it('newLayerConfig avoids duplicate ids', () => {
-    const a = newLayerConfig([], { label: 'Hydranten', type: 'point', idPrefix: 'FWS' })
-    const b = newLayerConfig([a], { label: 'Hydranten 2', type: 'point' })
+  it('newLayerConfig avoids duplicate ids and defaults to mixed layer', () => {
+    const a = newLayerConfig([], { label: 'Hydranten', idPrefix: 'FWS' })
+    const b = newLayerConfig([a], { label: 'Hydranten 2' })
     expect(a.id).toBe('hydranten')
     expect(b.id).not.toBe(a.id)
     expect(a.file).toBe('data.gpkg')
+    expect(a.type).toBe('mixed')
+    expect(a.idPrefix).toBe('FWS')
   })
 })

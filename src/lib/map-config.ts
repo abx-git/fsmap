@@ -47,9 +47,17 @@ function parseBasemapId(value: unknown): BasemapId | null {
 }
 
 function parseLayerKind(value: unknown): LayerKind {
-  const raw = asString(value, 'polygon')
-  if (raw === 'point' || raw === 'line' || raw === 'polygon' || raw === 'multipolygon') return raw
-  return 'polygon'
+  const raw = asString(value, 'mixed')
+  if (
+    raw === 'mixed' ||
+    raw === 'point' ||
+    raw === 'line' ||
+    raw === 'polygon' ||
+    raw === 'multipolygon'
+  ) {
+    return raw
+  }
+  return 'mixed'
 }
 
 function parseStyleRule(value: unknown): StyleRule | undefined {

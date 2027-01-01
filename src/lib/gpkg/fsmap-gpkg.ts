@@ -13,56 +13,13 @@ import {
   sanitizeGpkgTableName,
 } from './fsmap-meta'
 import { copyBytes, looksLikeGeoPackage } from './gpkg-bytes'
+import { createFsmapFeatureTable, featureTableIsOpenable } from './create-fsmap-feature-table'
 import { installSqlJsBindGuard } from './gpkg-sql-bind-guard'
 import { loadEmptyGeoPackageTemplateForOpen } from './empty-template'
 
 const WORLD_BBOX = new BoundingBox(-180, 180, -90, 90)
 
 export const DEFAULT_GPKG_FILE = 'data.gpkg'
-
-const INIT_LOC = '__fsmap_init__'
-
-function placeholderGeometry(kind: LayerKind): GeoJSON.Geometry {
-  switch (kind) {
-    case 'line':
-      return {
-        type: 'LineString',
-        coordinates: [
-          [0, 0],
-          [0.00001, 0],
-        ],
-      }
-    case 'point':
-      return { type: 'Point', coordinates: [0, 0] }
-    case 'multipolygon':
-      return {
-        type: 'MultiPolygon',
-        coordinates: [
-          [
-            [
-              [0, 0],
-              [0.00001, 0],
-              [0.00001, 0.00001],
-              [0, 0],
-            ],
-          ],
-        ],
-      }
-    case 'polygon':
-    default:
-      return {
-        type: 'Polygon',
-        coordinates: [
-          [
-            [0, 0],
-            [0.00001, 0],
-            [0.00001, 0.00001],
-            [0, 0],
-          ],
-        ],
-      }
-  }
-}
 
 export async function openGeoPackageBytes(bytes: Uint8Array | null): Promise<GeoPackage> {
   if (!bytes?.byteLength) {
@@ -102,18 +59,16 @@ export async function exportGeoPackageBytes(gp: GeoPackage): Promise<Uint8Array>
 }
 
 function tableExists(gp: GeoPackage, tableName: string): boolean {
-  return gp.getFeatureTables().includes(tableName)
+  return featureTableIsOpenable(gp, tableName)
 }
 
 export async function ensureFeatureTable(
   gp: GeoPackage,
   tableName: string,
-  kind: LayerKind,
-  _crs: CrsName,
+  _kind: LayerKind,
+  crs: CrsName,
 ): Promise<void> {
-  if (tableExists(gp, tableName)) return
-  const seed = featureForInsert(INIT_LOC, placeholderGeometry(kind))
-  await gp.addGeoJSONFeaturesToGeoPackage([seed], tableName, true)
+  createFsmapFeatureTable(gp, tableName, crs)
 }
 
 export function readFeatureCollection(gp: GeoPackage, tableName: string): GeoJSON.FeatureCollection {

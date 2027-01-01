@@ -29,7 +29,7 @@ import { patchMapConfigBasemap, patchMapConfigCrs } from './lib/save-map-config'
 import { LayerCreateDialog } from './components/LayerCreateDialog'
 import { GpkgFolderPromptDialog } from './components/GpkgFolderPromptDialog'
 import { NewProjectDialog, type NewProjectOptions } from './components/NewProjectDialog'
-import type { FlatMeta, LayerKind } from './types'
+import type { FlatMeta } from './types'
 import L from 'leaflet'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
 import { locIdsInLayer, neighborLocId, objectListIndex } from './lib/layer-objects'
@@ -425,7 +425,7 @@ export default function App() {
     setLayerDialogOpen(true)
   }
 
-  const submitNewLayer = (value: { label: string; type: LayerKind; idPrefix: string }) => {
+  const submitNewLayer = (value: { label: string; idPrefix?: string }) => {
     if (!fs || !loaded || !configPath) return
     void (async () => {
       setDataBusy(true)
@@ -433,7 +433,6 @@ export default function App() {
         const configs = loaded.layers.map((l) => l.config)
         const created = newLayerConfig(configs, {
           label: value.label,
-          type: value.type,
           idPrefix: value.idPrefix,
         })
         const nextConfigs = [...configs, created]

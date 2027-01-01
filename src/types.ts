@@ -9,7 +9,7 @@ export type BasemapId =
   | 'esriImagery'
   | 'esriStreet'
 
-export type LayerKind = 'polygon' | 'multipolygon' | 'point' | 'line'
+export type LayerKind = 'mixed' | 'polygon' | 'multipolygon' | 'point' | 'line'
 
 export type StyleRule = {
   color?: string

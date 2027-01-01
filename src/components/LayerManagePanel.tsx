@@ -25,6 +25,7 @@ type LayerManagePanelProps = {
 }
 
 const KIND_LABEL: Record<LayerKind, string> = {
+  mixed: 'Gemischt (Punkt/Linie/Fläche)',
   point: 'Punkte',
   line: 'Linien',
   polygon: 'Flächen',
