@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "title": "Beispiel Flugplatz",
+  "crs": "EPSG3857",
+  "basemap": "osm",
+  "localTiles": true,
+  "tilesDir": "tiles",
+  "center": [53.6312, 9.9881],
+  "initialZoom": 17,
+  "minZoom": 15,
+  "maxNativeZoom": 19,
+  "maxZoom": 22,
+  "tileFormat": "png",
+  "layers": [
+    {
+      "id": "stellplaetze",
+      "label": "Stellplätze",
+      "table": "stellplaetze",
+      "type": "multipolygon",
+      "visible": true,
+      "styleField": "status"
+    },
+    {
+      "id": "hydranten",
+      "label": "Hydranten",
+      "table": "hydranten",
+      "type": "point",
+      "visible": true
+    }
+  ]
+}
