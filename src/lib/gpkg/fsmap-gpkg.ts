@@ -8,6 +8,7 @@ import {
   featureWithLocIdAlias,
   locIdFromProperties,
   metaFromFeatureProperties,
+  propertiesForFeatureTable,
   propertiesForGpkgInsert,
   sanitizeGpkgTableName,
 } from './fsmap-meta'
@@ -122,12 +123,32 @@ export function readFeatureCollection(gp: GeoPackage, tableName: string): GeoJSO
   return { type: 'FeatureCollection', features }
 }
 
+function daoAttributeContext(dao: ReturnType<GeoPackage['getFeatureDao']>): {
+  names: string[]
+  skip: ReadonlySet<string>
+} {
+  const table = dao.getFeatureTable()
+  const geomCol = dao.geometryColumns?.column_name ?? 'geom'
+  const pk = table.getPkColumn()?.getName()
+  const skip = new Set<string>([geomCol])
+  if (pk) skip.add(pk)
+  const names = table.getUserColumns().getColumns().map((c) => c.getName())
+  return { names, skip }
+}
+
 function featureForInsert(
   locId: string,
   geometry: GeoJSON.Geometry,
   partial?: Partial<FlatMeta>,
+  dao?: ReturnType<GeoPackage['getFeatureDao']>,
 ): GeoJSON.Feature {
-  const props = propertiesForGpkgInsert(locId, partial)
+  let props: Record<string, string>
+  if (dao) {
+    const ctx = daoAttributeContext(dao)
+    props = propertiesForFeatureTable(ctx.names, ctx.skip, locId, partial)
+  } else {
+    props = propertiesForGpkgInsert(locId, partial)
+  }
   return {
     type: 'Feature',
     properties: props,
@@ -148,7 +169,7 @@ export async function insertFeature(
   const dao = gp.getFeatureDao(tableName)
   const srs = dao.srs
   gp.addGeoJSONFeatureToGeoPackageWithFeatureDaoAndSrs(
-    featureForInsert(locId, geometry, meta),
+    featureForInsert(locId, geometry, meta, dao),
     dao,
     srs,
     true,
@@ -213,7 +234,7 @@ export function updateFeatureGeometryInTable(
     if (pk !== undefined && pk !== null) dao.deleteById(pk)
   }
   gp.addGeoJSONFeatureToGeoPackageWithFeatureDaoAndSrs(
-    featureForInsert(id, geometry, meta),
+    featureForInsert(id, geometry, meta, dao),
     dao,
     dao.srs,
     true,
@@ -229,12 +250,13 @@ export async function importGeoJsonTable(
   collection: GeoJSON.FeatureCollection,
 ): Promise<void> {
   await ensureFeatureTable(gp, tableName, kind, crs)
+  const dao = gp.getFeatureDao(tableName)
   const normalized = collection.features.map((feature) => {
     const locId = locIdFromProperties(feature.properties)
     const geometry = feature.geometry
     if (!locId || !geometry) return null
-    const props = propertiesForGpkgInsert(locId, metaFromFlatAndFeature(feature.properties, locId))
-    return featureForInsert(locId, geometry, props)
+    const meta = metaFromFlatAndFeature(feature.properties, locId)
+    return featureForInsert(locId, geometry, meta, dao)
   })
   const valid = normalized.filter((f): f is GeoJSON.Feature => Boolean(f))
   if (valid.length === 0) return

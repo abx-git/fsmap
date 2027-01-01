@@ -10,6 +10,7 @@
     "test": "vitest run",
     "preview": "vite preview",
     "sample": "python3 scripts/generate-sample.py",
+    "empty-gpkg": "python3 scripts/build-empty-gpkg.py",
     "pwa:icons": "python3 scripts/generate-pwa-icons.py"
   },
   "dependencies": {

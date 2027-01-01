@@ -61,13 +61,31 @@ export function propertiesForGpkgInsert(
   const p = partial ?? {}
   return {
     loc_id: id,
-    bezeichnung: String(p.bezeichnung ?? id).trim() || id,
-    kategorie: String(p.kategorie ?? '').trim(),
-    status: String(p.status ?? '').trim(),
-    kennzeichen: String(p.kennzeichen ?? '').trim(),
-    pruefdatum: String(p.pruefdatum ?? '').trim(),
-    notes: String(p.notes ?? '').trim(),
+    bezeichnung: bindableString(p.bezeichnung ?? id).trim() || id,
+    kategorie: bindableString(p.kategorie).trim(),
+    status: bindableString(p.status).trim(),
+    kennzeichen: bindableString(p.kennzeichen).trim(),
+    pruefdatum: bindableString(p.pruefdatum).trim(),
+    notes: bindableString(p.notes).trim(),
   }
+}
+
+/**
+ * Nur Spalten der Zieltabelle – verhindert unbekannte Keys und sql.js-`undefined`-Binds.
+ */
+export function propertiesForFeatureTable(
+  attributeColumnNames: Iterable<string>,
+  skipColumns: ReadonlySet<string>,
+  locId: string,
+  partial?: Partial<FlatMeta>,
+): Record<string, string> {
+  const defaults = propertiesForGpkgInsert(locId, partial)
+  const out: Record<string, string> = {}
+  for (const name of attributeColumnNames) {
+    if (skipColumns.has(name)) continue
+    out[name] = bindableString(defaults[name as keyof typeof defaults] ?? '')
+  }
+  return out
 }
 
 /** sql.js / GeoPackage lehnen `undefined` in Bind-Parametern ab. */
