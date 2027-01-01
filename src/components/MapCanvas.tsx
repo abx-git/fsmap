@@ -153,6 +153,8 @@ export function MapCanvas({
   const recordsRef = useRef(records)
   recordsRef.current = records
   const geometrySaveTimerRef = useRef<number | null>(null)
+  const focusLocIdRef = useRef(focusLocId)
+  focusLocIdRef.current = focusLocId
   const fittedRef = useRef(false)
   const savedViewRef = useRef<SavedMapView | null>(null)
   const mapEpochRef = useRef<string | null>(null)
@@ -372,7 +374,7 @@ export function MapCanvas({
       const layerBounds = geo.getBounds()
       if (layerBounds.isValid()) bounds.extend(layerBounds)
     }
-    if (bounds.isValid() && !fittedRef.current && !focusLocId) {
+    if (bounds.isValid() && !fittedRef.current && !focusLocIdRef.current) {
       const useWeb = useWebBasemapActive(basemap, viewCrs)
       const viewZoom = mapZoomLimitsForView({ ...loaded.config, crs: viewCrs }, useWeb)
       map.fitBounds(bounds, {
@@ -382,7 +384,7 @@ export function MapCanvas({
       fittedRef.current = true
       savedViewRef.current = savedViewFromMap(map)
     }
-  }, [loaded.layers, visibleLayers, mapReady, focusLocId, basemap, loaded.config, viewCrs])
+  }, [loaded.layers, visibleLayers, mapReady, basemap, loaded.config, viewCrs])
 
   useEffect(() => {
     const map = mapRef.current

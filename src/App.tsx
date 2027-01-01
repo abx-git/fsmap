@@ -20,6 +20,7 @@ import {
   ensureEmptyLayerTable,
   newLayerConfig,
   removeFeatureFromLayers,
+  replaceFeatureGeometry,
   updateFeatureGeometry,
   updateFeatureMetadata,
   writeMapConfigLayers,
@@ -524,6 +525,9 @@ export default function App() {
       void (async () => {
         try {
           await updateFeatureGeometry(fs, loaded.config, locId, geometry)
+          setLoaded((prev) =>
+            prev ? { ...prev, layers: replaceFeatureGeometry(prev.layers, locId, geometry) } : prev,
+          )
           if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, locId)
         } catch (err) {
           setError(err instanceof Error ? err.message : String(err))

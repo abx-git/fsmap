@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { newLayerConfig, suggestLocIdForPrefix } from './layer-data'
+import { newLayerConfig, replaceFeatureGeometry, suggestLocIdForPrefix } from './layer-data'
+import type { LoadedLayer } from '../types'
 
 describe('layer-data', () => {
   it('suggestLocIdForPrefix increments suffix', () => {
@@ -17,5 +18,35 @@ describe('layer-data', () => {
     expect(a.idPrefix).toBe('FWS')
     expect(a.crs).toBe('EPSG3857')
     expect(b.crs).toBe('Simple')
+  })
+
+  it('replaceFeatureGeometry updates only the matching locId', () => {
+    const layers: LoadedLayer[] = [
+      {
+        config: newLayerConfig([], 'EPSG3857', { label: 'Objekte' }),
+        geojson: {
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: { locId: 'OBJ-A01' },
+              geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] },
+            },
+            {
+              type: 'Feature',
+              properties: { locId: 'OBJ-A02' },
+              geometry: { type: 'Polygon', coordinates: [[[2, 2], [3, 2], [3, 3], [2, 2]]] },
+            },
+          ],
+        },
+      },
+    ]
+    const moved: GeoJSON.Polygon = {
+      type: 'Polygon',
+      coordinates: [[[4, 4], [5, 4], [5, 5], [4, 4]]],
+    }
+    const next = replaceFeatureGeometry(layers, 'OBJ-A01', moved)
+    expect(next[0]?.geojson.features[0]?.geometry).toEqual(moved)
+    expect(next[0]?.geojson.features[1]?.geometry).toEqual(layers[0]?.geojson.features[1]?.geometry)
   })
 })

@@ -1,4 +1,4 @@
-import type { CrsName, FlatMeta, MapConfig, MapLayerConfig } from '../types'
+import type { CrsName, FlatMeta, LoadedLayer, MapConfig, MapLayerConfig } from '../types'
 import { layerCrs } from './layer-crs'
 import type { WorkspaceFs } from './workspace-fs'
 import { parseMapConfig, serializeMapConfig } from './map-config'
@@ -204,6 +204,24 @@ export async function duplicatePolygonFeature(
     gp.close()
   }
   throw new Error(`Objekt „${sourceId}“ in keiner Ebene gefunden.`)
+}
+
+/** Hält die geladene GeoJSON-Geometrie mit der gerade gespeicherten Form gleich. */
+export function replaceFeatureGeometry(
+  layers: LoadedLayer[],
+  locId: string,
+  geometry: GeoJSON.Geometry,
+): LoadedLayer[] {
+  const id = locId.trim()
+  return layers.map((layer) => ({
+    ...layer,
+    geojson: {
+      ...layer.geojson,
+      features: layer.geojson.features.map((feature) =>
+        locIdFromProperties(feature.properties) === id ? { ...feature, geometry } : feature,
+      ),
+    },
+  }))
 }
 
 export async function updateFeatureGeometry(
