@@ -9,9 +9,9 @@ describe('basemapAfterCrsChange', () => {
     })
   })
 
-  it('EPSG3857 from localTiles keeps tiles as extra on osm', () => {
-    expect(basemapAfterCrsChange('EPSG3857', 'localTiles', true)).toEqual({
-      basemap: 'osm',
+  it('EPSG3857 keeps basemap and tile extra', () => {
+    expect(basemapAfterCrsChange('EPSG3857', 'cartoLight', true)).toEqual({
+      basemap: 'cartoLight',
       localTiles: true,
     })
   })
@@ -23,9 +23,9 @@ describe('basemapAfterCrsChange', () => {
     })
   })
 
-  it('Simple keeps local tiles mode', () => {
-    expect(basemapAfterCrsChange('Simple', 'localTiles', true)).toEqual({
-      basemap: 'localTiles',
+  it('Simple keeps local tiles flag', () => {
+    expect(basemapAfterCrsChange('Simple', 'osm', true)).toEqual({
+      basemap: 'none',
       localTiles: true,
     })
   })

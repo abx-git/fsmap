@@ -1,16 +1,15 @@
 import type { DatasetRecord, LoadedLayer, LoadedMap, MapConfig } from '../types'
-import { defaultMapDir, parseFsmapRootConfig, parseMapConfig } from './map-config'
+import { discoverLayersFromGpkg, defaultSidecarConfig } from './gpkg-project'
+import { normalizeLayerForGpkg } from './gpkg-sidecar'
 import { metaFromFeatureProperties, locIdFromProperties } from './gpkg/fsmap-meta'
 import {
-  geopackagePath,
-  isLegacyGeoJsonLayer,
+  geopackageBlobPath,
   layerGpkgTable,
   loadLayerFeatureCollection,
-  migrateLegacyGeoJsonLayers,
   readWorkspaceGeoPackage,
 } from './gpkg/gpkg-access'
-import { writeMapConfigLayers } from './layer-data'
 import type { WorkspaceFs } from './workspace-fs'
+import { parseMapConfig, serializeMapConfig } from './map-config'
 
 function joinPath(...parts: string[]): string {
   return parts
@@ -19,77 +18,69 @@ function joinPath(...parts: string[]): string {
     .join('/')
 }
 
-async function readJson(fs: WorkspaceFs, path: string): Promise<unknown | null> {
-  const text = await fs.readText(path)
-  if (!text?.trim()) return null
-  try {
-    return JSON.parse(text) as unknown
-  } catch {
-    throw new Error(`${path} ist kein gültiges JSON.`)
-  }
-}
-
-export async function resolveMapDir(fs: WorkspaceFs): Promise<string> {
-  const rootCfg = await readJson(fs, 'fsmap.config.json')
-  const fromRoot = rootCfg ? parseFsmapRootConfig(rootCfg).mapDir : undefined
-  const preferred = fromRoot || defaultMapDir()
-  if (await fs.existsDir(preferred)) return preferred
-  if (await fs.readText('map.config.json')) return ''
-  throw new Error(
-    `Kein Kartenordner gefunden. Erwartet wird „${preferred}/map.config.json“ im Workspace-Stamm.`,
-  )
-}
-
 export async function loadMapWorkspace(fs: WorkspaceFs): Promise<LoadedMap> {
-  const mapDir = await resolveMapDir(fs)
-  const configPath = joinPath(mapDir, 'map.config.json')
-  const rawConfig = await readJson(fs, configPath)
-  if (!rawConfig) {
-    throw new Error(`${configPath} fehlt.`)
-  }
-  let config: MapConfig = parseMapConfig(rawConfig, mapDir || defaultMapDir())
-  config.mapDir = mapDir
-  if (!config.geopackage) {
-    config = { ...config, geopackage: 'data.gpkg' }
+  const configPath = fs.sidecarName
+  let rawConfig: unknown = null
+  const sidecarText = await fs.readText(configPath)
+  if (sidecarText?.trim()) {
+    try {
+      rawConfig = JSON.parse(sidecarText) as unknown
+    } catch {
+      throw new Error(`${configPath} ist kein gültiges JSON.`)
+    }
   }
 
-  let layers = config.layers
-  if (layers.some(isLegacyGeoJsonLayer) && fs.writeBlob) {
-    const migration = await migrateLegacyGeoJsonLayers(fs, config, layers)
-    if (migration.migrated) {
-      config = migration.config
-      layers = migration.layers
-      config.layers = layers
-      await writeMapConfigLayers(fs, configPath, layers, config.geopackage)
+  let config: MapConfig
+  if (rawConfig) {
+    config = parseMapConfig(rawConfig)
+  } else {
+    const gp = await readWorkspaceGeoPackage(fs)
+    try {
+      const discovered = await discoverLayersFromGpkg(gp)
+      if (!discovered.length) {
+        throw new Error(
+          `Keine ${fs.sidecarName} und keine Feature-Tabellen in der GeoPackage gefunden.`,
+        )
+      }
+      config = parseMapConfig(
+        defaultSidecarConfig({
+          title: fs.gpkgName.replace(/\.gpkg$/i, ''),
+          crs: 'EPSG3857',
+          basemap: 'osm',
+          localTiles: false,
+          layers: discovered,
+        }),
+      )
+    } finally {
+      gp.close()
     }
   }
 
   const warnings: string[] = []
+  if (!sidecarText?.trim()) {
+    warnings.push(
+      `${fs.sidecarName} fehlt — Darstellung aus GeoPackage-Tabellen; beim Speichern wird die Sidecar-Datei angelegt.`,
+    )
+  }
+
   const gp = await readWorkspaceGeoPackage(fs, config)
   const loadedLayers: LoadedLayer[] = []
   const records = new Map<string, DatasetRecord>()
 
   try {
-    const gpkgPath = geopackagePath(config)
-    if (!(await fs.readBlob(gpkgPath)) && layers.length > 0) {
-      warnings.push(`GeoPackage ${gpkgPath} fehlt noch — Ebenen starten leer.`)
+    const gpkgBlob = await fs.readBlob(geopackageBlobPath(fs))
+    if (!gpkgBlob?.size) {
+      warnings.push('GeoPackage ist leer oder nicht lesbar.')
     }
+
+    const layers = config.layers.map(normalizeLayerForGpkg)
+    config = { ...config, layers }
 
     for (const layer of layers) {
       const table = layerGpkgTable(layer)
       let collection: GeoJSON.FeatureCollection
       try {
-        if (isLegacyGeoJsonLayer(layer)) {
-          const legacyPath = mapJoin(mapDir, layer.file)
-          const text = await fs.readText(legacyPath)
-          if (text?.trim()) {
-            collection = JSON.parse(text) as GeoJSON.FeatureCollection
-          } else {
-            collection = { type: 'FeatureCollection', features: [] }
-          }
-        } else {
-          collection = await loadLayerFeatureCollection(gp, layer)
-        }
+        collection = await loadLayerFeatureCollection(gp, layer)
       } catch (err) {
         warnings.push(
           `Ebene „${layer.label}“ (${table}): ${err instanceof Error ? err.message : String(err)}`,
@@ -99,7 +90,7 @@ export async function loadMapWorkspace(fs: WorkspaceFs): Promise<LoadedMap> {
 
       for (const feature of collection.features) {
         const locId = locIdFromProperties(feature.properties)
-        if (!locId) continue
+        if (!locId || locId === '__fsmap_init__') continue
         const gpkgMeta = metaFromFeatureProperties(feature.properties, locId)
         const existing = records.get(locId)
         records.set(locId, {
@@ -114,6 +105,11 @@ export async function loadMapWorkspace(fs: WorkspaceFs): Promise<LoadedMap> {
   }
 
   return { config, configPath, layers: loadedLayers, records, warnings }
+}
+
+export async function writeSidecarConfig(fs: WorkspaceFs, config: MapConfig): Promise<void> {
+  if (!fs.writeText) throw new Error('Schreibzugriff fehlt.')
+  await fs.writeText(fs.sidecarName, serializeMapConfig(config))
 }
 
 export async function reloadRecord(
@@ -155,6 +151,12 @@ export async function reloadRecord(
     gp.close()
   }
   return null
+}
+
+/** Pfad zu XYZ-Kacheln relativ zum Workspace (Ordner `tiles/` neben GPKG oder verknüpftes Verzeichnis). */
+export function tilesListPrefix(config: MapConfig): string {
+  const dir = config.tilesDir?.trim() || 'tiles'
+  return dir === 'tiles' ? 'tiles' : joinPath(dir)
 }
 
 export function mapJoin(...parts: string[]): string {

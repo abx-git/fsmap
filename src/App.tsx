@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FolderOpen, PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { FileBox, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { DetailPanel } from './components/DetailPanel'
 import { BasemapControl } from './components/BasemapControl'
 import { LayerManagePanel } from './components/LayerManagePanel'
@@ -25,35 +25,27 @@ import {
 } from './lib/layer-data'
 import { geoJsonFromLeafletLayer } from './lib/map-geometry'
 import { basemapAfterCrsChange } from './lib/map-crs'
-import {
-  patchMapConfigBasemap,
-  patchMapConfigCrs,
-  patchMapConfigPlanImage,
-  storePlanImageFile,
-} from './lib/save-map-config'
+import { patchMapConfigBasemap, patchMapConfigCrs } from './lib/save-map-config'
 import { LayerCreateDialog } from './components/LayerCreateDialog'
 import type { FlatMeta, LayerKind } from './types'
 import L from 'leaflet'
-import { queryWriteAccess } from './lib/workspace'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
 import { collectHits, filterHits } from './lib/search'
-import type {
-  BasemapId,
-  CrsName,
-  DatasetRecord,
-  FeatureHit,
-  LoadedMap,
-  PlanImageConfig,
-} from './types'
+import type { BasemapId, CrsName, DatasetRecord, FeatureHit, LoadedMap } from './types'
 import type { WorkspaceFs } from './lib/workspace-fs'
+import { bootstrapNewGpkgProject } from './lib/gpkg-project'
+import type { HostGpkgPayload } from './lib/host-embed'
 import {
-  loadRootHandle,
-  loadSampleWorkspace,
-  persistRootHandle,
-  pickWorkspaceDirectory,
+  loadGpkgSession,
+  loadSampleGpkgWorkspace,
+  persistGpkgSession,
+  pickGeoPackageFile,
+  pickNewGeoPackageFile,
+  pickTilesDirectory,
   queryReadAccess,
-  supportsDirectoryPicker,
-  workspaceFromHandle,
+  queryWriteAccess,
+  supportsFilePicker,
+  workspaceFromGpkgHandles,
 } from './lib/workspace'
 
 const embedBoot = parseEmbedBoot()
@@ -70,7 +62,8 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [status, setStatus] = useState('Kein Workspace verbunden')
+  const [status, setStatus] = useState('Keine GeoPackage geöffnet')
+  const [tilesLinked, setTilesLinked] = useState(false)
   const [waitingHost, setWaitingHost] = useState(embedMode)
   const [basemap, setBasemap] = useState<BasemapId>('osm')
   const [localTiles, setLocalTiles] = useState(false)
@@ -91,11 +84,14 @@ export default function App() {
 
   const applyLoaded = useCallback(async (nextFs: WorkspaceFs, next: LoadedMap, locId?: string | null) => {
     setFs(nextFs)
-    if (nextFs.rootHandle) {
-      setWriteAccess(await queryWriteAccess(nextFs.rootHandle))
+    if (nextFs.kind === 'gpkg' && nextFs.gpkgHandle && nextFs.rootHandle) {
+      const gpkgOk = await queryWriteAccess(nextFs.gpkgHandle)
+      const parentOk = await queryWriteAccess(nextFs.rootHandle)
+      setWriteAccess(gpkgOk && parentOk)
     } else {
       setWriteAccess(false)
     }
+    setTilesLinked(Boolean(nextFs.tilesRootHandle))
     setLoaded(next)
     setRecords(new Map(next.records))
     const vis: Record<string, boolean> = {}
@@ -109,7 +105,7 @@ export default function App() {
       return next.layers[0]?.config.id ?? null
     })
     setDrawTool(null)
-    setStatus(`${nextFs.name} · ${next.layers.length} Ebenen · ${next.records.size} Datensätze`)
+    setStatus(`${nextFs.gpkgName} · ${next.layers.length} Ebenen · ${next.records.size} Objekte`)
     setError(next.warnings[0] ?? null)
     if (locId) {
       setSelectedLocId(locId)
@@ -163,33 +159,36 @@ export default function App() {
   openWorkspaceRef.current = openWorkspace
   refreshLocRef.current = refreshLoc
 
+  const attachFromHost = useCallback(async (payload: HostGpkgPayload, locId?: string | null) => {
+    const nextFs = workspaceFromGpkgHandles({
+      gpkg: payload.gpkgHandle,
+      parent: payload.parentHandle,
+      tiles: payload.tilesHandle ?? null,
+    })
+    await persistGpkgSession({
+      gpkg: payload.gpkgHandle,
+      parent: payload.parentHandle,
+      tiles: payload.tilesHandle,
+    })
+    await openWorkspaceRef.current(nextFs, locId ?? payload.locId ?? embedBoot?.locId)
+  }, [])
+
   useEffect(() => {
     if (!embedBoot) {
       void (async () => {
-        const restored = await loadRootHandle()
-        if (restored && (await queryReadAccess(restored))) {
-          await openWorkspaceRef.current(workspaceFromHandle(restored))
-        }
+        const restored = await loadGpkgSession()
+        if (!restored) return
+        if (!(await queryReadAccess(restored.gpkg))) return
+        const nextFs = workspaceFromGpkgHandles(restored)
+        await openWorkspaceRef.current(nextFs)
       })()
       return
     }
 
     notifyHostReady(embedBoot.parentOrigin)
     return attachHostListener(embedBoot.parentOrigin, {
-      onRoot: (handle, locId) => {
-        void (async () => {
-          const withPerm = handle as FileSystemDirectoryHandle & {
-            requestPermission?: (d: { mode: 'readwrite' }) => Promise<PermissionState>
-          }
-          if (withPerm.requestPermission) {
-            await withPerm.requestPermission({ mode: 'readwrite' })
-          }
-          await persistRootHandle(handle)
-          await openWorkspaceRef.current(
-            workspaceFromHandle(handle),
-            locId ?? embedBoot.locId,
-          )
-        })()
+      onGpkg: (payload) => {
+        void attachFromHost(payload)
       },
       onMutated: (locId, reason) => {
         if (reason === 'basemap' || reason === 'projection') return
@@ -199,20 +198,74 @@ export default function App() {
         selectLoc(locId, { focus: true })
       },
     })
-  }, [])
+  }, [attachFromHost])
 
-  const handlePick = async () => {
+  const openPickedGpkg = async (
+    picked: { gpkg: FileSystemFileHandle; parent: FileSystemDirectoryHandle },
+    tiles?: FileSystemDirectoryHandle | null,
+  ) => {
+    const withPerm = picked.gpkg as FileSystemFileHandle & {
+      requestPermission?: (d: { mode: 'readwrite' }) => Promise<PermissionState>
+    }
+    if (withPerm.requestPermission) {
+      await withPerm.requestPermission({ mode: 'readwrite' })
+    }
+    const nextFs = workspaceFromGpkgHandles({ ...picked, tiles: tiles ?? null })
+    await persistGpkgSession({ ...picked, tiles })
+    await openWorkspace(nextFs)
+  }
+
+  const handlePickOpen = async () => {
     try {
-      const handle = await pickWorkspaceDirectory()
-      if (!handle) return
-      const withPerm = handle as FileSystemDirectoryHandle & {
-        requestPermission?: (d: { mode: 'readwrite' }) => Promise<PermissionState>
+      const picked = await pickGeoPackageFile()
+      if (!picked) return
+      await openPickedGpkg(picked)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const handlePickNew = async () => {
+    try {
+      const picked = await pickNewGeoPackageFile()
+      if (!picked) return
+      const nextFs = workspaceFromGpkgHandles({ ...picked, tiles: null })
+      const useSimple = window.confirm(
+        'Simple-Koordinaten (Pixel ohne GPS)?\n\nOK = Simple\nAbbrechen = EPSG3857 (GPS)',
+      )
+      const crs = useSimple ? 'Simple' : 'EPSG3857'
+      const localTiles = window.confirm(
+        'Lokale XYZ-Kacheln als Hintergrund vorbereiten?\n\nOK = in der Sidecar aktivieren (Kachelordner später verknüpfen)\nAbbrechen = nur Web-Basemap',
+      )
+      await bootstrapNewGpkgProject(nextFs, {
+        title: picked.gpkg.name.replace(/\.gpkg$/i, ''),
+        crs,
+        basemap: crs === 'Simple' ? 'none' : 'osm',
+        localTiles,
+      })
+      await openPickedGpkg(picked)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const handleLinkTiles = async () => {
+    if (!fs || fs.kind !== 'gpkg' || !fs.gpkgHandle || !fs.rootHandle) return
+    try {
+      const tiles = await pickTilesDirectory()
+      if (!tiles) return
+      const nextFs = workspaceFromGpkgHandles({
+        gpkg: fs.gpkgHandle,
+        parent: fs.rootHandle,
+        tiles,
+      })
+      await persistGpkgSession({ gpkg: fs.gpkgHandle, parent: fs.rootHandle, tiles })
+      if (loaded) {
+        await openWorkspace(nextFs)
+      } else {
+        setFs(nextFs)
+        setTilesLinked(true)
       }
-      if (withPerm.requestPermission) {
-        await withPerm.requestPermission({ mode: 'readwrite' })
-      }
-      await persistRootHandle(handle)
-      await openWorkspace(workspaceFromHandle(handle))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -220,7 +273,7 @@ export default function App() {
 
   const handleSample = async () => {
     try {
-      const sample = await loadSampleWorkspace()
+      const sample = await loadSampleGpkgWorkspace()
       await openWorkspace(sample)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -241,7 +294,7 @@ export default function App() {
   }
 
   const canPersistBasemap = Boolean(
-    fs && fs.kind === 'handle' && fs.writeText && writeAccess && configPath && loaded,
+    fs && fs.kind === 'gpkg' && fs.writeText && writeAccess && configPath && loaded,
   )
   const canEditData = canPersistBasemap
 
@@ -274,10 +327,8 @@ export default function App() {
           type: value.type,
           idPrefix: value.idPrefix,
         })
-        const mapDir = loaded.config.mapDir.replace(/^\/+|\/+$/g, '')
-        if (fs.mkdir) await fs.mkdir(mapDir)
         const nextConfigs = [...configs, created]
-        await writeMapConfigLayers(fs, configPath, nextConfigs, loaded.config.geopackage)
+        await writeMapConfigLayers(fs, configPath, nextConfigs)
         await ensureEmptyLayerTable(fs, loaded.config, created)
         if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'layer')
         setLayerDialogOpen(false)
@@ -297,7 +348,7 @@ export default function App() {
     if (!layer) return
     if (
       !window.confirm(
-        `Ebene „${layer.config.label}“ aus map.config.json entfernen?\n\nDie GeoPackage-Tabelle bleibt in ${loaded.config.geopackage ?? 'data.gpkg'} erhalten.`,
+        `Ebene „${layer.config.label}“ aus der Sidecar-Konfiguration entfernen?\n\nDie Tabelle bleibt in der GeoPackage erhalten.`,
       )
     ) {
       return
@@ -306,7 +357,7 @@ export default function App() {
       setDataBusy(true)
       try {
         const nextConfigs = loaded.layers.map((l) => l.config).filter((l) => l.id !== layerId)
-        await writeMapConfigLayers(fs, configPath, nextConfigs, loaded.config.geopackage)
+        await writeMapConfigLayers(fs, configPath, nextConfigs)
         if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'layer')
         await reloadWorkspace()
       } catch (err) {
@@ -412,7 +463,6 @@ export default function App() {
     crs: CrsName
     basemap: BasemapId
     localTiles: boolean
-    planImage?: PlanImageConfig
   }) => {
     setBasemap(next.basemap)
     setLocalTiles(next.localTiles)
@@ -425,8 +475,6 @@ export default function App() {
               crs: next.crs,
               basemap: next.basemap,
               localTiles: next.localTiles,
-              planImage:
-                next.planImage !== undefined ? next.planImage : prev.config.planImage,
             },
           }
         : prev,
@@ -435,15 +483,10 @@ export default function App() {
 
   const handleBasemapChange = (next: { basemap: BasemapId; localTiles: boolean }) => {
     if (!loaded) return
-    const planImage =
-      next.basemap === 'planImage'
-        ? (loaded.config.planImage ?? { file: 'plan/plan.png' })
-        : loaded.config.planImage
     applyViewBackground({
       crs: loaded.config.crs,
       basemap: next.basemap,
       localTiles: next.localTiles,
-      planImage,
     })
     if (!canPersistBasemap || !fs || !configPath) return
     void (async () => {
@@ -459,47 +502,6 @@ export default function App() {
     })()
   }
 
-  const persistPlanImage = (spec: PlanImageConfig) => {
-    if (!loaded) return
-    applyViewBackground({
-      crs: loaded.config.crs,
-      basemap: 'planImage',
-      localTiles: false,
-      planImage: spec,
-    })
-    if (!canPersistBasemap || !fs || !configPath) return
-    void (async () => {
-      setSavingBasemap(true)
-      try {
-        await patchMapConfigPlanImage(fs, configPath, loaded.config, spec)
-        if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, 'basemap')
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
-      } finally {
-        setSavingBasemap(false)
-      }
-    })()
-  }
-
-  const handlePlanImageFilePick = (file: File) => {
-    if (!loaded || !fs) return
-    if (!canPersistBasemap) {
-      setError('Plan-Bild speichern: Schreibzugriff auf den Workspace nötig.')
-      return
-    }
-    void (async () => {
-      setSavingBasemap(true)
-      try {
-        const spec = await storePlanImageFile(fs, loaded.config.mapDir, file)
-        persistPlanImage(spec)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
-      } finally {
-        setSavingBasemap(false)
-      }
-    })()
-  }
-
   const handleCrsChange = (nextCrs: CrsName) => {
     if (!loaded || nextCrs === loaded.config.crs) return
     const nextBasemap = basemapAfterCrsChange(nextCrs, basemap, localTiles)
@@ -507,7 +509,6 @@ export default function App() {
       crs: nextCrs,
       basemap: nextBasemap.basemap,
       localTiles: nextBasemap.localTiles,
-      planImage: loaded.config.planImage,
     })
     if (!canPersistBasemap || !fs || !configPath) return
     void (async () => {
@@ -530,17 +531,18 @@ export default function App() {
           {error
             ? error
             : waitingHost
-              ? 'Warte auf Workspace-Handle vom Host…'
+              ? 'Warte auf GeoPackage vom Host…'
               : 'Karte wird geladen…'}
         </div>
       )
     }
     return (
       <Welcome
-        canPick={supportsDirectoryPicker()}
+        canPick={supportsFilePicker()}
         busy={busy}
         error={error}
-        onPick={() => void handlePick()}
+        onOpen={() => void handlePickOpen()}
+        onCreate={() => void handlePickNew()}
         onSample={() => void handleSample()}
       />
     )
@@ -556,11 +558,11 @@ export default function App() {
         {!embedMode && (
           <button
             type="button"
-            onClick={() => void handlePick()}
+            onClick={() => void handlePickOpen()}
             className="inline-flex items-center gap-1 rounded-md border border-zinc-300 px-2 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
           >
-            <FolderOpen className="h-3.5 w-3.5" />
-            Ordner
+            <FileBox className="h-3.5 w-3.5" />
+            GeoPackage
           </button>
         )}
         <button
@@ -578,10 +580,9 @@ export default function App() {
           {error}
         </p>
       )}
-      {!writeAccess && fs?.kind === 'handle' && (
+      {!writeAccess && fs?.kind === 'gpkg' && (
         <p className="shrink-0 border-b border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-900">
-          Nur Lesezugriff — Basemap und Ebenen sind in der Vorschau änderbar; zum Speichern Schreibzugriff
-          erlauben oder den Workspace-Ordner mit Schreibrechten erneut öffnen.
+          Nur Lesezugriff — zum Speichern die GeoPackage-Datei mit Schreibrechten erneut öffnen.
         </p>
       )}
       <LayerCreateDialog
@@ -619,14 +620,13 @@ export default function App() {
               crs={loaded.config.crs}
               basemap={basemap}
               localTiles={localTiles}
-              planImage={loaded.config.planImage}
               canPersist={canPersistBasemap}
               saving={savingBasemap}
               localTilesAvailable={localTilesAvailable}
+              tilesLinked={tilesLinked}
               onChange={handleBasemapChange}
               onCrsChange={handleCrsChange}
-              onPlanImageChange={persistPlanImage}
-              onPlanImageFilePick={handlePlanImageFilePick}
+              onLinkTiles={!embedMode ? () => void handleLinkTiles() : undefined}
             />
             <LayerManagePanel
               layers={loaded.layers.map((layer) => layer.config)}

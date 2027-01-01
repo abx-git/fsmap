@@ -1,93 +1,39 @@
 # fsmap
 
-Serverlose, offline-fähige Lageplan-App für denselben lokalen Workspace wie [fsidx](https://github.com/abx-git/fsidx).
+**fsmap** ist ein browserbasiertes Werkzeug für **GeoPackage** (`.gpkg`): Vektorebenen, Stammdaten und Zeichnen — wie ein schlankes Plugin für GeoPackage-Dateien.
 
-fsmap nutzt eine wählbare **Basemap** (z. B. OpenStreetMap) und optional lokale XYZ-Kacheln aus `_map/tiles/` als Extra. **Geometrie und Stammdaten** liegen in **`_map/data.gpkg`** (GeoPackage, eine Tabelle pro Ebene).
+## Start
 
-## Was die App kann
+1. **GeoPackage öffnen** — `.gpkg` mit Lese-/Schreibzugriff wählen (Chrome/Edge).
+2. Optional **Sidecar** — dieselbe Namensbasis mit Endung `.fsmap.json` (z. B. `lageplan.fsmap.json` neben `lageplan.gpkg`). Ohne Sidecar werden Feature-Tabellen automatisch erkannt; beim Speichern wird die Sidecar angelegt.
+3. Optional **Kachelordner** — separates Verzeichnis mit XYZ-Kacheln (`{z}/{x}/{y}.png`) als Hintergrund, damit große Kachelmengen nicht in der GPKG liegen.
 
-- Lokalen Workspace über die File System Access API öffnen (Chrome / Edge)
-- Kacheln direkt vom `FileSystemDirectoryHandle` lesen (`LocalTileLayer`)
-- Zoom über die native Kachelstufe hinaus (`maxNativeZoom` / `maxZoom` bis 25)
-- CRS `EPSG3857` oder `Simple` (Pixelkoordinaten ohne GPS)
-- Ebenen ein- und ausblenden, **Ebenen anlegen** und Objekte zeichnen (Punkt/Linie/Fläche) — Speicherung in **GeoPackage**
-- **Stammdaten bearbeiten** im Seitenpanel (schreibt in GeoPackage-Spalten)
-- Suche nach `locId` oder Kennzeichen
-- Beim ersten **Schreibzugriff** werden legacy `layers/*.geojson` nach `data.gpkg` migriert
-- Einbettung in fsidx über Host-Protokoll v1 (`embed=1&parentOrigin=…`)
-- Beispiel-Lageplan ohne Ordnerzugriff (mitgelieferter Demo-Workspace)
+**Neue GeoPackage anlegen** erstellt Datei + Sidecar mit einer leeren Ebene `objekte`.
 
-## Workspace
+## Sidecar (`*.fsmap.json`, Version 2)
 
-```
-Workspace-Stamm/
-  fsmap.config.json          # optional: { "mapDir": "_map" }
-  _map/
-    map.config.json
-    data.gpkg                # Vektorebenen + Stammdaten
-    tiles/{z}/{x}/{y}.png    # optional
-    layers/*.geojson         # legacy — wird bei Schreibzugriff migriert
-```
+- `basemap`, `crs`, `center`, Zoom, `layers[]` mit `table` + `type`
+- `localTiles: true` und `tilesDir: "tiles"` wenn Kacheln im Nachbarordner oder über „Kachelordner auswählen“ verknüpft sind
 
-`map.config.json`: `geopackage` (Default `data.gpkg`), pro Ebene `table` und optional `idPrefix`. **`basemap`**, **`localTiles`**, **`planImage`** wie zuvor. `styleField` (z. B. `status`) liest GeoPackage-Attribute.
+## fsidx-Einbettung
 
-### Stammdaten-Spalten (pro Feature)
-
-`loc_id`, `bezeichnung`, `kategorie`, `status`, `kennzeichen`, `pruefdatum`, `notes`
+Host-Protokoll **v2**: `fsmap/host-gpkg` übergibt `gpkgHandle`, `parentHandle`, optional `tilesHandle`.
 
 ## Entwicklung
 
 ```bash
 npm install
 npm run dev
-```
-
-Dev-Server: [http://127.0.0.1:3851](http://127.0.0.1:3851)
-
-```bash
 npm test
 npm run build
-npm run preview
 ```
 
-Beispiel-Workspace und PWA-Icons neu erzeugen (Python 3 + Pillow):
+Beispiel unter `public/sample/` (`flugplatz.gpkg` + `flugplatz.fsmap.json` + `tiles/`). Optional erzeugen:
 
 ```bash
-npm run sample
-npm run pwa:icons
+python3 -c "…"  # siehe Skript-Hinweis in scripts/build-sample-gpkg.mjs
 ```
 
-## GitHub Pages
+## Lizenz
 
-**https://abx-git.github.io/fsmap/**
-
-```bash
-BASE_PATH=/fsmap/ npm run build
-```
-
-Embed für fsidx: `embed.html?embed=1&parentOrigin=…`
-
-## Host-Protokoll v1 (fsidx)
-
-| Richtung | Nachricht |
-|----------|-----------|
-| fsmap → Host | `fsmap/host-ready` |
-| Host → fsmap | `fsmap/host-root` mit `rootHandle` |
-| Host → fsmap | `fsmap/host-open-loc` mit `locId` |
-| fsmap → Host | `fsmap/open-loc` mit `locId` |
-| fsmap → Host | `fsmap/host-mutated` nach Änderung an Karte/Stammdaten |
-
-## Stack
-
-- TypeScript, Vite, React, Tailwind CSS v4, Leaflet, `@ngageoint/geopackage`
-- PWA / Service Worker
-
-Kein Backend. Karten- und Sachdaten bleiben im lokalen Ordner.
-
-## Browser
-
-| Funktion | Chrome / Edge | Firefox / Safari |
-|----------|----------------|------------------|
-| Workspace öffnen | ja | nein |
-| Beispiel-Lageplan | ja | ja |
-| Stammdaten speichern | ja, mit Handle | nein |
+Projekt des Nutzers / siehe Repository.

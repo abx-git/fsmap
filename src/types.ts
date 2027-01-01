@@ -1,6 +1,5 @@
 export type CrsName = 'EPSG3857' | 'Simple'
 
-/** `localTiles` = nur lokale XYZ-Kacheln (Legacy-Default ohne Feld). */
 export type BasemapId =
   | 'none'
   | 'osm'
@@ -9,9 +8,6 @@ export type BasemapId =
   | 'opentopomap'
   | 'esriImagery'
   | 'esriStreet'
-  | 'localTiles'
-  /** Eine Bilddatei im Workspace (nur CRS Simple). */
-  | 'planImage'
 
 export type LayerKind = 'polygon' | 'multipolygon' | 'point' | 'line'
 
@@ -27,9 +23,9 @@ export type StyleRule = {
 export type MapLayerConfig = {
   id: string
   label: string
-  /** GeoPackage-Datei relativ zu `mapDir` (meist `data.gpkg`). */
+  /** @internal immer die aktuelle GeoPackage-Datei. */
   file: string
-  /** Tabellenname in der GeoPackage-Datei; Standard: `id`. */
+  /** Tabellenname in der GeoPackage-Datei. */
   table?: string
   type: LayerKind
   visible: boolean
@@ -42,17 +38,9 @@ export type MapLayerConfig = {
   style?: StyleRule
 }
 
-/** Pfad relativ zu `mapDir`, Koordinaten [[y0,x0],[y1,x1]] in Simple-CRS (Lat=Y, Lng=X). */
-export type PlanImageConfig = {
-  file: string
-  bounds?: [[number, number], [number, number]]
-}
-
 export type MapConfig = {
-  version: number
+  version: 2
   title: string
-  /** Vektordaten (GeoPackage), relativ zu `mapDir`. */
-  geopackage?: string
   crs: CrsName
   center: [number, number]
   initialZoom: number
@@ -60,12 +48,11 @@ export type MapConfig = {
   maxNativeZoom: number
   maxZoom: number
   tileFormat: string
-  mapDir: string
-  /** Hintergrundkarte; fehlt das Feld bei alten Dateien → nur `_map/tiles/`. */
   basemap: BasemapId
-  /** Lokale XYZ-Kacheln aus `_map/tiles/` zusätzlich zur Basemap. */
+  /** Lokale XYZ-Kacheln (optional, siehe `tilesDir` oder verknüpftes Kachelverzeichnis). */
   localTiles: boolean
-  planImage?: PlanImageConfig
+  /** Relativer Ordner neben der GeoPackage, Standard `tiles`. */
+  tilesDir: string
   layers: MapLayerConfig[]
 }
 
@@ -91,7 +78,7 @@ export type LoadedLayer = {
 
 export type LoadedMap = {
   config: MapConfig
-  /** Workspace-relativer Pfad zu `map.config.json`. */
+  /** Sidecar-Dateiname (z. B. `lageplan.fsmap.json`). */
   configPath: string
   layers: LoadedLayer[]
   records: Map<string, DatasetRecord>

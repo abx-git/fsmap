@@ -1,13 +1,13 @@
-import { mapJoin } from './load-map'
+import { mapJoin, tilesListPrefix } from './load-map'
+import type { MapConfig } from '../types'
 import type { WorkspaceFs } from './workspace-fs'
 
-/** Prüft, ob unter `_map/tiles/` mindestens eine XYZ-Kachel liegt. */
 export async function hasLocalTileFiles(
   fs: WorkspaceFs,
-  mapDir: string,
+  config: MapConfig,
   tileFormat: string,
 ): Promise<boolean> {
-  const tilesDir = mapJoin(mapDir, 'tiles')
+  const tilesDir = tilesListPrefix(config)
   const format = tileFormat.replace(/^\./, '') || 'png'
   const suffix = `.${format}`
   const zoomDirs = await fs.listNames(tilesDir)

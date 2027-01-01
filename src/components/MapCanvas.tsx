@@ -14,7 +14,6 @@ import {
   workspaceMapEpoch,
   type SavedMapView,
 } from '../lib/map-view-persist'
-import { createPlanImageOverlay } from '../lib/plan-image-layer'
 import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
 import { geoJsonFromLeafletLayer } from '../lib/map-geometry'
@@ -240,22 +239,18 @@ export function MapCanvas({
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
-    const wantLocal = localTiles || basemap === 'localTiles'
+    const wantLocal = localTiles
     let cancelled = false
     let tileLayer: ReturnType<typeof createLocalTileLayer> | null = null
 
     void (async () => {
-      const available = await hasLocalTileFiles(
-        fs,
-        loaded.config.mapDir,
-        loaded.config.tileFormat,
-      )
+      const available = await hasLocalTileFiles(fs, loaded.config, loaded.config.tileFormat)
       if (cancelled || mapRef.current !== map) return
       onLocalTilesAvailability?.(available)
       if (!wantLocal || !available) return
       tileLayer = createLocalTileLayer({
         fs,
-        mapDir: loaded.config.mapDir,
+        config: loaded.config,
         tileFormat: loaded.config.tileFormat,
         minZoom: loaded.config.minZoom,
         maxZoom: loaded.config.maxZoom,
@@ -275,56 +270,11 @@ export function MapCanvas({
     basemap,
     localTiles,
     onLocalTilesAvailability,
-    loaded.config.mapDir,
+    loaded.config,
     loaded.config.tileFormat,
     loaded.config.minZoom,
     loaded.config.maxZoom,
     loaded.config.maxNativeZoom,
-  ])
-
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !mapReady) return
-    if (loaded.config.crs !== 'Simple' || basemap !== 'planImage') return
-    const spec = loaded.config.planImage
-    if (!spec?.file.trim()) return
-
-    let cancelled = false
-    let overlayRevoke: (() => void) | null = null
-  let overlayLayer: L.ImageOverlay | null = null
-
-    void (async () => {
-      try {
-        const result = await createPlanImageOverlay(fs, loaded.config.mapDir, spec)
-        if (cancelled || !result || mapRef.current !== map) {
-          result?.revoke()
-          return
-        }
-        result.layer.addTo(map)
-        overlayLayer = result.layer
-        overlayRevoke = result.revoke
-        if (!fittedRef.current && !focusLocId) {
-          map.fitBounds(result.layer.getBounds(), { padding: [28, 28] })
-          fittedRef.current = true
-        }
-      } catch {
-        /* fehlende Datei — Hinweis im Basemap-Panel */
-      }
-    })()
-
-    return () => {
-      cancelled = true
-      if (overlayLayer) map.removeLayer(overlayLayer)
-      overlayRevoke?.()
-    }
-  }, [
-    fs,
-    mapReady,
-    basemap,
-    focusLocId,
-    loaded.config.crs,
-    loaded.config.mapDir,
-    loaded.config.planImage,
   ])
 
   useEffect(() => {

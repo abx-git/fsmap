@@ -28,7 +28,7 @@ export function LayerCreateDialog({ open, busy, onCancel, onSubmit }: LayerCreat
           Neue Ebene
         </h2>
         <p className="mt-1 text-xs text-zinc-600">
-          Legt eine GeoPackage-Ebene in map.config.json an (Tabelle in data.gpkg).
+          Legt eine neue Tabelle in der GeoPackage und einen Eintrag in der Sidecar an.
         </p>
         <div className="mt-3 space-y-3">
           <label className="block text-sm">

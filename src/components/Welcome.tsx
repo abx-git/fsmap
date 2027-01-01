@@ -1,14 +1,15 @@
-import { FolderOpen, Map } from 'lucide-react'
+import { FileBox, FilePlus, Map } from 'lucide-react'
 
 type WelcomeProps = {
   canPick: boolean
   busy: boolean
   error: string | null
-  onPick: () => void
+  onOpen: () => void
+  onCreate: () => void
   onSample: () => void
 }
 
-export function Welcome({ canPick, busy, error, onPick, onSample }: WelcomeProps) {
+export function Welcome({ canPick, busy, error, onOpen, onCreate, onSample }: WelcomeProps) {
   return (
     <div className="flex h-full items-center justify-center bg-[#e8efe8] p-4">
       <div className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-lg">
@@ -18,26 +19,35 @@ export function Welcome({ canPick, busy, error, onPick, onSample }: WelcomeProps
           </div>
           <div>
             <h1 className="text-xl font-semibold text-zinc-900">fsmap</h1>
-            <p className="text-sm text-zinc-600">Lageplan aus dem lokalen Workspace</p>
+            <p className="text-sm text-zinc-600">Viewer und Editor für GeoPackage-Dateien</p>
           </div>
         </div>
         <p className="text-sm leading-6 text-zinc-700">
-          Öffnen Sie denselben Stammordner wie fsidx. fsmap liest{' '}
-          <span className="font-mono text-xs">_map/map.config.json</span>, die Vektorebenen in{' '}
-          <span className="font-mono text-xs">_map/data.gpkg</span> (Geometrie + Stammdaten) und
-          optional Web-Basemap bzw. lokale Kacheln. Objekte haben eine{' '}
-          <span className="font-mono text-xs">loc_id</span> in der GeoPackage; Stammdaten bearbeiten
-          Sie im Seitenpanel.
+          Öffnen Sie eine <span className="font-mono text-xs">.gpkg</span>-Datei. Dazu gehört optional
+          eine Sidecar <span className="font-mono text-xs">*.fsmap.json</span> (Ebenen, Basemap,
+          Koordinaten). Geometrie und Stammdaten liegen ausschließlich in der GeoPackage. Als
+          optionaler XYZ-Hintergrund können Sie ein separates{' '}
+          <span className="font-mono text-xs">Kachelverzeichnis</span> verknüpfen — so bleiben große
+          Kachelsets außerhalb der Datei.
         </p>
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+        <div className="mt-5 flex flex-col gap-2">
           <button
             type="button"
-            onClick={onPick}
+            onClick={onOpen}
             disabled={!canPick || busy}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <FolderOpen className="h-4 w-4" />
-            Workspace öffnen
+            <FileBox className="h-4 w-4" />
+            GeoPackage öffnen
+          </button>
+          <button
+            type="button"
+            onClick={onCreate}
+            disabled={!canPick || busy}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-teal-800 px-4 py-2 text-sm font-medium text-teal-900 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FilePlus className="h-4 w-4" />
+            Neue GeoPackage anlegen
           </button>
           <button
             type="button"

@@ -24,4 +24,14 @@ interface Window {
     mode?: 'read' | 'readwrite'
     startIn?: FileSystemHandle | string
   }) => Promise<FileSystemDirectoryHandle>
+  showOpenFilePicker?: (options?: {
+    id?: string
+    multiple?: boolean
+    types?: { description: string; accept: Record<string, string[]> }[]
+  }) => Promise<FileSystemFileHandle[]>
+  showSaveFilePicker?: (options?: {
+    id?: string
+    suggestedName?: string
+    types?: { description: string; accept: Record<string, string[]> }[]
+  }) => Promise<FileSystemFileHandle>
 }

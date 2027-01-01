@@ -1,13 +1,20 @@
-/** Host-Protokoll für fsidx-Einbettung (v1). */
-export const HOST_PROTOCOL_VERSION = 1
+/** Host-Protokoll für fsidx-Einbettung (v2 — GeoPackage-Datei). */
+export const HOST_PROTOCOL_VERSION = 2
 
+export const HOST_GPKG_MESSAGE = 'fsmap/host-gpkg'
 export const HOST_READY_MESSAGE = 'fsmap/host-ready'
-export const HOST_ROOT_MESSAGE = 'fsmap/host-root'
 export const HOST_MUTATED_MESSAGE = 'fsmap/host-mutated'
 export const HOST_OPEN_LOC_MESSAGE = 'fsmap/open-loc'
 
 export type EmbedBoot = {
   parentOrigin: string
+  locId?: string | null
+}
+
+export type HostGpkgPayload = {
+  gpkgHandle: FileSystemFileHandle
+  parentHandle: FileSystemDirectoryHandle
+  tilesHandle?: FileSystemDirectoryHandle | null
   locId?: string | null
 }
 
@@ -56,7 +63,7 @@ export function notifyHostOpenLoc(parentOrigin: string, locId: string): void {
 export function attachHostListener(
   parentOrigin: string,
   handlers: {
-    onRoot: (handle: FileSystemDirectoryHandle, locId: string | null) => void
+    onGpkg: (payload: HostGpkgPayload) => void
     onMutated?: (locId: string | null, reason?: string) => void
     onOpenLoc?: (locId: string) => void
   },
@@ -68,13 +75,23 @@ export function attachHostListener(
     const msg = data as Record<string, unknown>
     const protocol = typeof msg.hostProtocol === 'number' ? msg.hostProtocol : 0
 
-    if (msg.type === HOST_ROOT_MESSAGE) {
+    if (msg.type === HOST_GPKG_MESSAGE) {
       if (protocol && protocol < HOST_PROTOCOL_VERSION) return
-      const handle = msg.rootHandle
-      if (!handle || typeof handle !== 'object') return
+      const gpkgHandle = msg.gpkgHandle
+      const parentHandle = msg.parentHandle
+      if (!gpkgHandle || !parentHandle || typeof gpkgHandle !== 'object') return
       const locId =
         typeof msg.locId === 'string' && msg.locId.trim() ? msg.locId.trim() : null
-      handlers.onRoot(handle as FileSystemDirectoryHandle, locId)
+      const tilesHandle = msg.tilesHandle
+      handlers.onGpkg({
+        gpkgHandle: gpkgHandle as FileSystemFileHandle,
+        parentHandle: parentHandle as FileSystemDirectoryHandle,
+        tilesHandle:
+          tilesHandle && typeof tilesHandle === 'object'
+            ? (tilesHandle as FileSystemDirectoryHandle)
+            : null,
+        locId,
+      })
       return
     }
 

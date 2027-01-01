@@ -1,30 +1,27 @@
 import L from 'leaflet'
 import type { WorkspaceFs } from './workspace-fs'
-import { mapJoin } from './load-map'
+import { mapJoin, tilesListPrefix } from './load-map'
+import type { MapConfig } from '../types'
 
 const EMPTY_TILE_CLASS = 'fsmap-tile-empty'
 
 export type LocalTileLayerOptions = L.TileLayerOptions & {
   fs: WorkspaceFs
-  mapDir: string
+  config: MapConfig
   tileFormat: string
 }
 
-/**
- * Leaflet tile layer that reads XYZ tiles from a workspace folder
- * (`tiles/{z}/{x}/{y}.{format}`) via File System Access or HTTP sample files.
- */
 export class LocalTileLayer extends L.TileLayer {
   private readonly fs: WorkspaceFs
-  private readonly mapDir: string
+  private readonly tilesPrefix: string
   private readonly tileFormat: string
   private readonly objectUrls = new WeakMap<HTMLElement, string>()
 
   constructor(options: LocalTileLayerOptions) {
-    const { fs, mapDir, tileFormat, ...tileOptions } = options
+    const { fs, config, tileFormat, ...tileOptions } = options
     super('', tileOptions)
     this.fs = fs
-    this.mapDir = mapDir
+    this.tilesPrefix = tilesListPrefix(config)
     this.tileFormat = tileFormat.replace(/^\./, '') || 'png'
     this.on('tileunload', this.handleTileUnload, this)
   }
@@ -63,8 +60,7 @@ export class LocalTileLayer extends L.TileLayer {
 
   private async readTile(coords: L.Coords): Promise<Blob | null> {
     const path = mapJoin(
-      this.mapDir,
-      'tiles',
+      this.tilesPrefix,
       String(coords.z),
       String(coords.x),
       `${coords.y}.${this.tileFormat}`,

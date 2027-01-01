@@ -4,12 +4,9 @@ import type {
   LayerKind,
   MapConfig,
   MapLayerConfig,
-  PlanImageConfig,
   StyleRule,
 } from '../types'
-import { defaultBasemapForCrs, usesLegacyLocalTilesOnly } from './basemaps'
-
-const DEFAULT_MAP_DIR = '_map'
+import { defaultBasemapForCrs } from './basemaps'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -42,9 +39,7 @@ function parseBasemapId(value: unknown): BasemapId | null {
     raw === 'cartoDark' ||
     raw === 'opentopomap' ||
     raw === 'esriImagery' ||
-    raw === 'esriStreet' ||
-    raw === 'localTiles' ||
-    raw === 'planImage'
+    raw === 'esriStreet'
   ) {
     return raw
   }
@@ -79,50 +74,20 @@ function parseStyleMap(value: unknown): Record<string, StyleRule> | undefined {
   return Object.keys(out).length ? out : undefined
 }
 
-function parsePlanImageBounds(
-  value: unknown,
-): [[number, number], [number, number]] | undefined {
-  if (!Array.isArray(value) || value.length < 2) return undefined
-  const a = value[0]
-  const b = value[1]
-  if (
-    !Array.isArray(a) ||
-    !Array.isArray(b) ||
-    a.length < 2 ||
-    b.length < 2 ||
-    typeof a[0] !== 'number' ||
-    typeof a[1] !== 'number' ||
-    typeof b[0] !== 'number' ||
-    typeof b[1] !== 'number'
-  ) {
-    return undefined
-  }
-  return [
-    [a[0], a[1]],
-    [b[0], b[1]],
-  ]
-}
-
-function parsePlanImage(value: unknown): PlanImageConfig | undefined {
-  if (!isRecord(value)) return undefined
-  const file = asString(value.file).trim()
-  if (!file) return undefined
-  const bounds = parsePlanImageBounds(value.bounds)
-  return bounds ? { file, bounds } : { file }
-}
-
 function parseLayer(value: unknown, index: number): MapLayerConfig | null {
   if (!isRecord(value)) return null
   const id = asString(value.id).trim() || `layer-${index + 1}`
-  const file = asString(value.file).trim() || 'data.gpkg'
-  const table = asString(value.table).trim() || undefined
+  const table =
+    asString(value.table).trim() ||
+    asString(value.id).trim().replace(/[^a-zA-Z0-9_]/g, '_') ||
+    id.replace(/[^a-zA-Z0-9_]/g, '_')
   const idPrefix =
     asString(value.idPrefix).trim() || asString(value.rbasePrefix).trim() || undefined
   return {
     id,
     label: asString(value.label, id),
-    file,
-    ...(table ? { table } : {}),
+    file: '',
+    table,
     type: parseLayerKind(value.type),
     visible: asBoolean(value.visible, true),
     ...(idPrefix ? { idPrefix } : {}),
@@ -132,19 +97,13 @@ function parseLayer(value: unknown, index: number): MapLayerConfig | null {
   }
 }
 
-export function defaultMapDir(): string {
-  const fromEnv =
-    typeof import.meta !== 'undefined' ? import.meta.env?.VITE_MAP_DIR?.trim() : undefined
-  return fromEnv || DEFAULT_MAP_DIR
-}
-
-export function parseMapConfig(raw: unknown, mapDir = defaultMapDir()): MapConfig {
+export function parseMapConfig(raw: unknown): MapConfig {
   if (!isRecord(raw)) {
-    throw new Error('map.config.json ist kein Objekt.')
+    throw new Error('.fsmap.json ist kein Objekt.')
   }
   const version = asNumber(raw.version, 0)
-  if (version !== 1) {
-    throw new Error(`map.config.json: Version ${version || '?'} wird nicht unterstützt.`)
+  if (version !== 2) {
+    throw new Error(`Konfiguration Version ${version || '?'} — nur Version 2 wird unterstützt.`)
   }
   const centerRaw = raw.center
   const center: [number, number] =
@@ -166,29 +125,13 @@ export function parseMapConfig(raw: unknown, mapDir = defaultMapDir()): MapConfi
   const maxNativeZoom = asNumber(raw.maxNativeZoom, 22)
   const maxZoom = Math.max(asNumber(raw.maxZoom, 25), maxNativeZoom)
   const crs = parseCrs(raw.crs)
-
-  let basemap: BasemapId
-  let localTiles: boolean
-  if (usesLegacyLocalTilesOnly(raw)) {
-    basemap = defaultBasemapForCrs(crs)
-    localTiles = false
-  } else {
-    basemap = parseBasemapId(raw.basemap) ?? defaultBasemapForCrs(crs)
-    localTiles = asBoolean(raw.localTiles, false)
-    if (basemap === 'localTiles') localTiles = true
-  }
-
-  const planImage = parsePlanImage(raw.planImage)
-  if (basemap === 'planImage' && crs !== 'Simple') {
-    basemap = defaultBasemapForCrs(crs)
-  }
-
-  const geopackage = asString(raw.geopackage).trim() || 'data.gpkg'
+  const basemap = parseBasemapId(raw.basemap) ?? defaultBasemapForCrs(crs)
+  const localTiles = asBoolean(raw.localTiles, false)
+  const tilesDir = asString(raw.tilesDir).trim() || 'tiles'
 
   return {
-    version,
+    version: 2,
     title: asString(raw.title, 'Lageplan'),
-    geopackage,
     crs,
     center,
     initialZoom: asNumber(raw.initialZoom, 18),
@@ -196,16 +139,38 @@ export function parseMapConfig(raw: unknown, mapDir = defaultMapDir()): MapConfi
     maxNativeZoom,
     maxZoom,
     tileFormat: asString(raw.tileFormat, 'png').replace(/^\./, '') || 'png',
-    mapDir: asString(raw.mapDir, mapDir) || mapDir,
     basemap,
     localTiles,
-    planImage,
+    tilesDir,
     layers,
   }
 }
 
-export function parseFsmapRootConfig(raw: unknown): { mapDir?: string } {
-  if (!isRecord(raw)) return {}
-  const mapDir = asString(raw.mapDir).trim()
-  return mapDir ? { mapDir } : {}
+export function serializeMapConfig(config: MapConfig): string {
+  const doc = {
+    version: 2,
+    title: config.title,
+    crs: config.crs,
+    basemap: config.basemap,
+    localTiles: config.localTiles,
+    ...(config.localTiles ? { tilesDir: config.tilesDir || 'tiles' } : {}),
+    center: config.center,
+    initialZoom: config.initialZoom,
+    minZoom: config.minZoom,
+    maxNativeZoom: config.maxNativeZoom,
+    maxZoom: config.maxZoom,
+    tileFormat: config.tileFormat,
+    layers: config.layers.map((layer) => ({
+      id: layer.id,
+      label: layer.label,
+      table: layer.table || layer.id,
+      type: layer.type,
+      visible: layer.visible,
+      ...(layer.idPrefix ? { idPrefix: layer.idPrefix } : {}),
+      ...(layer.styleField ? { styleField: layer.styleField } : {}),
+      ...(layer.styleMap ? { styleMap: layer.styleMap } : {}),
+      ...(layer.style ? { style: layer.style } : {}),
+    })),
+  }
+  return `${JSON.stringify(doc, null, 2)}\n`
 }
