@@ -1,11 +1,13 @@
 import { BoundingBox, GeoPackageAPI } from '@ngageoint/geopackage'
 import type { GeoPackage } from '@ngageoint/geopackage'
-import type { CrsName, LayerKind } from '../../types'
+import type { CrsName, FlatMeta, LayerKind } from '../../types'
 
 export type { GeoPackage }
 import {
+  bindableString,
   featureWithLocIdAlias,
   locIdFromProperties,
+  metaFromFeatureProperties,
   propertiesForGpkgInsert,
   sanitizeGpkgTableName,
 } from './fsmap-meta'
@@ -120,7 +122,11 @@ export function readFeatureCollection(gp: GeoPackage, tableName: string): GeoJSO
   return { type: 'FeatureCollection', features }
 }
 
-function featureForInsert(locId: string, geometry: GeoJSON.Geometry, partial?: Partial<Record<string, string>>): GeoJSON.Feature {
+function featureForInsert(
+  locId: string,
+  geometry: GeoJSON.Geometry,
+  partial?: Partial<FlatMeta>,
+): GeoJSON.Feature {
   const props = propertiesForGpkgInsert(locId, partial)
   return {
     type: 'Feature',
@@ -153,7 +159,7 @@ export function deleteFeaturesByLocId(gp: GeoPackage, tableName: string, locId: 
   if (!tableExists(gp, tableName)) return false
   const dao = gp.getFeatureDao(tableName)
   const id = locId.trim()
-  const matches = dao.queryForAllEq('loc_id', id)
+  const matches = dao.queryForAllEq('loc_id', bindableString(id))
   for (const row of matches) {
     const pk = row.id ?? row.fid
     if (pk !== undefined && pk !== null) dao.deleteById(pk)
@@ -179,14 +185,14 @@ export function updateFeatureMetadataInTable(
   if (!tableExists(gp, tableName)) return false
   const dao = gp.getFeatureDao(tableName)
   const id = locId.trim()
-  const matches = dao.queryForAllEq('loc_id', id)
+  const matches = dao.queryForAllEq('loc_id', bindableString(id))
   if (matches.length === 0) return false
   const values: Record<string, string> = {}
   for (const key of EDITABLE_META_KEYS) {
-    if (fields[key] !== undefined) values[key] = fields[key]!
+    if (fields[key] !== undefined) values[key] = bindableString(fields[key])
   }
   if (Object.keys(values).length === 0) return false
-  dao.updateWithValues(values, 'loc_id = ?', [id])
+  dao.updateWithValues(values, 'loc_id = ?', [bindableString(id)])
   return true
 }
 
@@ -199,20 +205,15 @@ export function updateFeatureGeometryInTable(
   if (!tableExists(gp, tableName)) return false
   const dao = gp.getFeatureDao(tableName)
   const id = locId.trim()
-  const matches = dao.queryForAllEq('loc_id', id)
+  const matches = dao.queryForAllEq('loc_id', bindableString(id))
   if (matches.length === 0) return false
-  const props = { ...matches[0] }
+  const meta = metaFromFeatureProperties(matches[0] as GeoJSON.GeoJsonProperties, id)
   for (const row of matches) {
     const pk = row.id ?? row.fid
     if (pk !== undefined && pk !== null) dao.deleteById(pk)
   }
-  const { geom: _g, geometry: _geo, ...rest } = props
   gp.addGeoJSONFeatureToGeoPackageWithFeatureDaoAndSrs(
-    {
-      type: 'Feature',
-      properties: rest as GeoJSON.GeoJsonProperties,
-      geometry,
-    },
+    featureForInsert(id, geometry, meta),
     dao,
     dao.srs,
     true,

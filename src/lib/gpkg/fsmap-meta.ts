@@ -58,15 +58,33 @@ export function propertiesForGpkgInsert(
   partial?: Partial<FlatMeta>,
 ): Record<string, string> {
   const id = locId.trim()
+  const p = partial ?? {}
   return {
     loc_id: id,
-    bezeichnung: String(partial?.bezeichnung ?? id).trim() || id,
-    kategorie: String(partial?.kategorie ?? '').trim(),
-    status: String(partial?.status ?? '').trim(),
-    kennzeichen: String(partial?.kennzeichen ?? '').trim(),
-    pruefdatum: String(partial?.pruefdatum ?? '').trim(),
-    notes: String(partial?.notes ?? '').trim(),
+    bezeichnung: String(p.bezeichnung ?? id).trim() || id,
+    kategorie: String(p.kategorie ?? '').trim(),
+    status: String(p.status ?? '').trim(),
+    kennzeichen: String(p.kennzeichen ?? '').trim(),
+    pruefdatum: String(p.pruefdatum ?? '').trim(),
+    notes: String(p.notes ?? '').trim(),
   }
+}
+
+/** sql.js / GeoPackage lehnen `undefined` in Bind-Parametern ab. */
+export function bindableString(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  return String(value)
+}
+
+export function bindableStringRecord(
+  values: Record<string, unknown>,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) continue
+    out[key] = bindableString(value)
+  }
+  return out
 }
 
 export function featureWithLocIdAlias(feature: GeoJSON.Feature): GeoJSON.Feature {
