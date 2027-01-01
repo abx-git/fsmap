@@ -32,6 +32,7 @@ import { NewProjectDialog, type NewProjectOptions } from './components/NewProjec
 import type { FlatMeta, LayerKind } from './types'
 import L from 'leaflet'
 import { loadMapWorkspace, reloadRecord } from './lib/load-map'
+import { locIdsInLayer, neighborLocId, objectListIndex } from './lib/layer-objects'
 import { collectHits, filterHits } from './lib/search'
 import type { BasemapId, CrsName, DatasetRecord, FeatureHit, LoadedMap } from './types'
 import type { WorkspaceFs } from './lib/workspace-fs'
@@ -91,6 +92,21 @@ export default function App() {
     [loaded, records],
   )
   const filtered = useMemo(() => filterHits(hits, query), [hits, query])
+
+  const activeLayerBundle = useMemo(() => {
+    if (!loaded || !activeLayerId) return null
+    return loaded.layers.find((layer) => layer.config.id === activeLayerId) ?? null
+  }, [loaded, activeLayerId])
+
+  const activeLayerLocIds = useMemo(
+    () => (activeLayerBundle ? locIdsInLayer(activeLayerBundle) : []),
+    [activeLayerBundle],
+  )
+
+  const selectedObjectIndex = useMemo(
+    () => objectListIndex(activeLayerLocIds, selectedLocId),
+    [activeLayerLocIds, selectedLocId],
+  )
 
   const applyLoaded = useCallback(
     async (
@@ -353,6 +369,35 @@ export default function App() {
     setQuery('')
     selectLoc(hit.locId, { focus: true })
   }
+
+  const stepObjectInLayer = useCallback(
+    (delta: -1 | 1) => {
+      const next = neighborLocId(activeLayerLocIds, selectedLocId, delta)
+      if (next) selectLoc(next, { focus: true })
+    },
+    [activeLayerLocIds, selectedLocId],
+  )
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!loaded || activeLayerLocIds.length === 0) return
+      if (!event.altKey) return
+      const target = event.target
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        stepObjectInLayer(-1)
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        stepObjectInLayer(1)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activeLayerLocIds.length, loaded, stepObjectInLayer])
 
   const canPersistBasemap = Boolean(
     fs && fs.kind === 'gpkg' && fs.writeText && writeAccess && configPath && loaded,
@@ -732,6 +777,12 @@ export default function App() {
               onDrawTool={setDrawTool}
               onAddLayer={handleAddLayer}
               onDeleteLayer={handleDeleteLayer}
+              activeLayerLabel={activeLayerBundle?.config.label}
+              activeLayerLocIds={activeLayerLocIds}
+              records={records}
+              selectedLocId={selectedLocId}
+              onSelectObject={(locId) => selectLoc(locId, { focus: true })}
+              onStepObject={stepObjectInLayer}
             />
           </div>
         </div>
@@ -747,6 +798,9 @@ export default function App() {
               saving={dataBusy}
               onSave={(fields) => handleSaveMetadata(selectedLocId, fields)}
               onDelete={() => handleDeleteFeature(selectedLocId)}
+              objectIndex={selectedObjectIndex}
+              objectCount={activeLayerLocIds.length}
+              onStepObject={stepObjectInLayer}
             />
           </div>
         )}

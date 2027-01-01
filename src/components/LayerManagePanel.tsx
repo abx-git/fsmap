@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { DrawTool } from '../lib/layer-data'
-import type { LayerKind, MapLayerConfig } from '../types'
+import type { DatasetRecord, LayerKind, MapLayerConfig } from '../types'
+import { LayerObjectList } from './LayerObjectList'
 
 type LayerManagePanelProps = {
   layers: MapLayerConfig[]
@@ -15,6 +16,12 @@ type LayerManagePanelProps = {
   onDrawTool: (tool: DrawTool) => void
   onAddLayer: () => void
   onDeleteLayer: (id: string) => void
+  activeLayerLabel?: string
+  activeLayerLocIds?: string[]
+  records?: Map<string, DatasetRecord>
+  selectedLocId?: string | null
+  onSelectObject?: (locId: string) => void
+  onStepObject?: (delta: -1 | 1) => void
 }
 
 const KIND_LABEL: Record<LayerKind, string> = {
@@ -36,6 +43,12 @@ export function LayerManagePanel({
   onDrawTool,
   onAddLayer,
   onDeleteLayer,
+  activeLayerLabel,
+  activeLayerLocIds = [],
+  records,
+  selectedLocId = null,
+  onSelectObject,
+  onStepObject,
 }: LayerManagePanelProps) {
   const [open, setOpen] = useState(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 768,
@@ -99,6 +112,17 @@ export function LayerManagePanel({
               )
             })}
           </ul>
+
+          {activeLayerId && activeLayerLabel && records && onSelectObject && (
+            <LayerObjectList
+              layerLabel={activeLayerLabel}
+              locIds={activeLayerLocIds}
+              records={records}
+              selectedLocId={selectedLocId}
+              onSelect={onSelectObject}
+              onStep={onStepObject}
+            />
+          )}
 
           {canEdit && (
             <>

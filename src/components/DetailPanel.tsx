@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import type { DatasetRecord, FlatMeta } from '../types'
 
 type DetailPanelProps = {
@@ -10,6 +10,9 @@ type DetailPanelProps = {
   saving?: boolean
   onSave?: (fields: Partial<FlatMeta>) => void
   onDelete?: () => void
+  objectIndex?: number
+  objectCount?: number
+  onStepObject?: (delta: -1 | 1) => void
 }
 
 const FIELDS: { key: keyof FlatMeta; label: string; multiline?: boolean }[] = [
@@ -38,6 +41,9 @@ export function DetailPanel({
   saving,
   onSave,
   onDelete,
+  objectIndex = -1,
+  objectCount = 0,
+  onStepObject,
 }: DetailPanelProps) {
   const [form, setForm] = useState(() => metaToForm(record?.meta))
 
@@ -46,6 +52,12 @@ export function DetailPanel({
   }, [locId, record])
 
   const dirty = FIELDS.some(({ key }) => form[key] !== metaToForm(record?.meta)[key])
+  const pagerLabel =
+    objectCount === 0
+      ? null
+      : objectIndex >= 0
+        ? `${objectIndex + 1} / ${objectCount}`
+        : `— / ${objectCount}`
 
   return (
     <aside className="flex h-full min-h-0 w-full flex-col border-l border-zinc-200 bg-white">
@@ -55,6 +67,34 @@ export function DetailPanel({
           <p className="truncate text-xs text-zinc-500">
             Stammdaten in der GeoPackage (Spalte <span className="font-mono">loc_id</span>)
           </p>
+          {pagerLabel && onStepObject && (
+            <div className="mt-2 flex items-center gap-1">
+              <button
+                type="button"
+                className="rounded border border-zinc-200 p-0.5 text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
+                title="Vorheriges Objekt in der Ebene"
+                aria-label="Vorheriges Objekt"
+                disabled={objectCount <= 1}
+                onClick={() => onStepObject(-1)}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-[4rem] text-center font-mono text-xs text-zinc-600">
+                {pagerLabel}
+              </span>
+              <button
+                type="button"
+                className="rounded border border-zinc-200 p-0.5 text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
+                title="Nächstes Objekt in der Ebene"
+                aria-label="Nächstes Objekt"
+                disabled={objectCount <= 1}
+                onClick={() => onStepObject(1)}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <span className="text-[10px] text-zinc-400">in aktiver Ebene</span>
+            </div>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {canEdit && onDelete && (
