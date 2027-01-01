@@ -34,9 +34,9 @@ export function NewProjectDialog({ open, busy, onCancel, onSubmit }: NewProjectD
           Neue GeoPackage
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-zinc-600">
-          Anschließend speichern Sie die <span className="font-mono">.gpkg</span>-Datei. Es werden eine leere
-          Ebene <span className="font-mono">objekte</span> und die Sidecar{' '}
-          <span className="font-mono">*.fsmap.json</span> angelegt.
+          Anschließend wählen Sie einen <strong>Projektordner</strong> (mit Schreibrecht). Dort werden{' '}
+          <span className="font-mono">Titel.gpkg</span>, die Ebene <span className="font-mono">objekte</span> und
+          die Sidecar <span className="font-mono">Titel.fsmap.json</span> angelegt.
         </p>
         <div className="mt-3 space-y-3">
           <label className="block text-sm">
@@ -107,7 +107,7 @@ export function NewProjectDialog({ open, busy, onCancel, onSubmit }: NewProjectD
               })
             }
           >
-            Datei speichern…
+            Projektordner wählen…
           </button>
         </div>
       </div>

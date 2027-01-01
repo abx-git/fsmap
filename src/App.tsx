@@ -38,11 +38,12 @@ import type { WorkspaceFs } from './lib/workspace-fs'
 import { bootstrapNewGpkgProject } from './lib/gpkg-project'
 import type { HostGpkgPayload } from './lib/host-embed'
 import {
+  createGpkgFileInDirectory,
   loadGpkgSession,
   loadSampleGpkgWorkspace,
   persistGpkgSession,
   pickGpkgFileHandle,
-  pickNewGeoPackageFile,
+  pickNewProjectDirectory,
   pickParentDirectoryForGpkgFile,
   pickTilesDirectory,
   tryGetParentForGpkg,
@@ -80,11 +81,10 @@ export default function App() {
   const [writeAccess, setWriteAccess] = useState(false)
   const [layerDialogOpen, setLayerDialogOpen] = useState(false)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
-  const [folderPrompt, setFolderPrompt] = useState<
-    | { kind: 'open'; gpkg: FileSystemFileHandle }
-    | { kind: 'new'; gpkg: FileSystemFileHandle; options: NewProjectOptions }
-    | null
-  >(null)
+  const [folderPrompt, setFolderPrompt] = useState<{
+    kind: 'open'
+    gpkg: FileSystemFileHandle
+  } | null>(null)
 
   const hits = useMemo(
     () => (loaded ? collectHits(loaded.layers, records) : []),
@@ -274,13 +274,9 @@ export default function App() {
           .replace(/[^\p{L}\p{N}._-]+/gu, '-')
           .replace(/^-+|-+$/g, '')
           .slice(0, 48) || 'lageplan'
-      const gpkg = await pickNewGeoPackageFile(`${baseName}.gpkg`)
-      if (!gpkg) return
-      const parent = await tryGetParentForGpkg(gpkg)
-      if (!parent) {
-        setFolderPrompt({ kind: 'new', gpkg, options })
-        return
-      }
+      const parent = await pickNewProjectDirectory()
+      if (!parent) return
+      const gpkg = await createGpkgFileInDirectory(parent, `${baseName}.gpkg`)
       await finishNewGpkgProject(gpkg, parent, options)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -297,11 +293,7 @@ export default function App() {
       const parent = await pickParentDirectoryForGpkgFile(folderPrompt.gpkg)
       const pending = folderPrompt
       setFolderPrompt(null)
-      if (pending.kind === 'open') {
-        await openPickedGpkg({ gpkg: pending.gpkg, parent })
-      } else {
-        await finishNewGpkgProject(pending.gpkg, parent, pending.options)
-      }
+      await openPickedGpkg({ gpkg: pending.gpkg, parent })
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       setError(err instanceof Error ? err.message : String(err))

@@ -113,13 +113,68 @@ export async function pickTilesDirectory(): Promise<FileSystemDirectoryHandle | 
   }
 }
 
+export async function requestHandleWritePermission(
+  handle: FileSystemHandle,
+  label: string,
+): Promise<void> {
+  const withPerm = handle as FileSystemHandle & {
+    queryPermission?: (d: { mode: 'readwrite' }) => Promise<PermissionState>
+    requestPermission?: (d: { mode: 'readwrite' }) => Promise<PermissionState>
+  }
+  if (!withPerm.requestPermission) return
+  const current = withPerm.queryPermission
+    ? await withPerm.queryPermission({ mode: 'readwrite' })
+    : 'prompt'
+  if (current === 'granted') return
+  const next = await withPerm.requestPermission({ mode: 'readwrite' })
+  if (next !== 'granted') {
+    throw new Error(`Schreibzugriff für ${label} wurde verweigert — Sidecar und GeoPackage können nicht gespeichert werden.`)
+  }
+}
+
+/** Ordner für neues Projekt (Sidecar + Datei im selben Verzeichnis). */
+export async function pickNewProjectDirectory(): Promise<FileSystemDirectoryHandle | null> {
+  if (!supportsDirectoryPicker() || !window.showDirectoryPicker) return null
+  try {
+    return await window.showDirectoryPicker({
+      id: 'fsmap-new-project-dir',
+      mode: 'readwrite',
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return null
+    throw err
+  }
+}
+
+function normalizeGpkgFileName(name: string): string {
+  const trimmed = name.trim() || 'lageplan'
+  return trimmed.toLowerCase().endsWith('.gpkg') ? trimmed : `${trimmed}.gpkg`
+}
+
+export async function createGpkgFileInDirectory(
+  parent: FileSystemDirectoryHandle,
+  fileName: string,
+): Promise<FileSystemFileHandle> {
+  const safeName = normalizeGpkgFileName(fileName)
+  await requestHandleWritePermission(parent, 'Projektordner')
+  const gpkg = await parent.getFileHandle(safeName, { create: true })
+  await requestHandleWritePermission(gpkg, safeName)
+  return gpkg
+}
+
+export async function ensureGpkgWorkspaceWriteAccess(fs: WorkspaceFs): Promise<void> {
+  if (fs.kind !== 'gpkg' || !fs.rootHandle || !fs.gpkgHandle) {
+    throw new Error('Schreibzugriff nur für lokale GeoPackage-Projekte.')
+  }
+  await requestHandleWritePermission(fs.rootHandle, 'Projektordner')
+  await requestHandleWritePermission(fs.gpkgHandle, fs.gpkgName)
+}
+
 export async function pickNewGeoPackageFile(
   suggestedName = 'lageplan.gpkg',
 ): Promise<FileSystemFileHandle | null> {
   if (!supportsFilePicker() || !window.showSaveFilePicker) return null
-  const safeName = suggestedName.trim().toLowerCase().endsWith('.gpkg')
-    ? suggestedName.trim()
-  : `${suggestedName.trim() || 'lageplan'}.gpkg`
+  const safeName = normalizeGpkgFileName(suggestedName)
   try {
     return await window.showSaveFilePicker({
       id: 'fsmap-gpkg-create',

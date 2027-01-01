@@ -39,7 +39,8 @@ export async function loadMapWorkspace(fs: WorkspaceFs): Promise<LoadedMap> {
       const discovered = await discoverLayersFromGpkg(gp)
       if (!discovered.length) {
         throw new Error(
-          `Keine ${fs.sidecarName} und keine Feature-Tabellen in der GeoPackage gefunden.`,
+          `Keine ${fs.sidecarName} und keine Feature-Tabellen in ${fs.gpkgName}. ` +
+            'Projekt unvollständig: „Neue GeoPackage“ mit Projektordner neu anlegen oder gültige Datei öffnen.',
         )
       }
       config = parseMapConfig(

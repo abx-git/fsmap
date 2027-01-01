@@ -1,6 +1,7 @@
 import type { BasemapId, CrsName, LayerKind, MapLayerConfig } from '../types'
 import { DEFAULT_GPKG_FILE } from './gpkg/fsmap-gpkg'
 import type { GeoPackage } from './gpkg/fsmap-gpkg'
+import { looksLikeGeoPackage } from './gpkg/gpkg-bytes'
 import { loadEmptyGeoPackageTemplateBytes } from './gpkg/empty-template'
 import {
   ensureFeatureTable,
@@ -8,6 +9,7 @@ import {
   openGeoPackageBytes,
 } from './gpkg/fsmap-gpkg'
 import type { WorkspaceFs } from './workspace-fs'
+import { ensureGpkgWorkspaceWriteAccess } from './workspace-gpkg'
 
 export function defaultSidecarConfig(options: {
   title: string
@@ -87,6 +89,7 @@ export async function bootstrapNewGpkgProject(
   },
 ): Promise<void> {
   if (!fs.writeBlob || !fs.writeText) throw new Error('Schreibzugriff fehlt.')
+  await ensureGpkgWorkspaceWriteAccess(fs)
   const layers = [{ table: 'objekte', type: 'polygon' as LayerKind }]
   const bytes = await createFreshGeoPackageBytes(options.crs, layers)
   await fs.writeBlob(
@@ -108,10 +111,49 @@ export async function bootstrapNewGpkgProject(
     ],
   })
   await fs.writeText(fs.sidecarName, `${JSON.stringify(doc, null, 2)}\n`)
+  await assertBootstrappedGpkgProject(fs)
+}
+
+export function listUserFeatureTables(gp: GeoPackage): string[] {
+  const tables = gp
+    .getFeatureTables()
+    .filter((t) => !t.startsWith('gpkg_') && !t.startsWith('sqlite_') && !t.startsWith('rtree_'))
+  if (tables.length) return tables
+  if (gp.hasFeatureTable('objekte')) return ['objekte']
+  return tables
+}
+
+export async function assertBootstrappedGpkgProject(fs: WorkspaceFs): Promise<void> {
+  const sidecarText = await fs.readText(fs.sidecarName)
+  if (!sidecarText?.trim()) {
+    throw new Error(`${fs.sidecarName} fehlt im Projektordner — Anlegen bitte wiederholen.`)
+  }
+  try {
+    JSON.parse(sidecarText)
+  } catch {
+    throw new Error(`${fs.sidecarName} ist kein gültiges JSON.`)
+  }
+  const blob = await fs.readBlob(fs.gpkgName)
+  if (!blob?.size) {
+    throw new Error(`${fs.gpkgName} ist leer — Anlegen bitte wiederholen.`)
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  if (!looksLikeGeoPackage(bytes)) {
+    throw new Error(`${fs.gpkgName} enthält keine gültige GeoPackage-Struktur.`)
+  }
+  const gp = await openGeoPackageBytes(bytes)
+  try {
+    const tables = listUserFeatureTables(gp)
+    if (!tables.length) {
+      throw new Error('In der GeoPackage wurden keine Feature-Tabellen gefunden (z. B. objekte).')
+    }
+  } finally {
+    gp.close()
+  }
 }
 
 export async function discoverLayersFromGpkg(gp: GeoPackage): Promise<MapLayerConfig[]> {
-  const tables = gp.getFeatureTables().filter((t) => !t.startsWith('gpkg_') && !t.startsWith('sqlite_'))
+  const tables = listUserFeatureTables(gp)
   return tables.map((table, index) => ({
     id: table.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24) || `layer-${index + 1}`,
     label: table,
