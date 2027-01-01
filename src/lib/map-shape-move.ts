@@ -1,4 +1,5 @@
 import L from 'leaflet'
+import { syncEditingMarkers } from './map-layer-edit'
 
 type LatLngSnapshot = {
   layer: L.Polygon | L.Polyline
@@ -66,6 +67,7 @@ export function enableShapeTranslate(
     for (const snap of snapshots) {
       snap.layer.setLatLngs(translateLatLngs(snap.latlngs, dLat, dLng) as L.LatLngExpression[])
     }
+    syncEditingMarkers(root)
   }
 
   const stopDrag = (save: boolean) => {

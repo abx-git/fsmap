@@ -17,7 +17,7 @@ import {
 import { tooltipHtml } from '../lib/meta'
 import { resolveStyle, toPathOptions } from '../lib/style'
 import { geoJsonFromLeafletLayer } from '../lib/map-geometry'
-import { enableGeometryEditing, layerContainsRoot } from '../lib/map-layer-edit'
+import { enableGeometryEditing, layerContainsRoot, syncEditingMarkers } from '../lib/map-layer-edit'
 import { enableShapeTranslate } from '../lib/map-shape-move'
 import {
   formatArea,
@@ -510,11 +510,10 @@ export function MapCanvas({
     }
     if (!targetLayer) return
 
-    let disableEditing = enableGeometryEditing(targetLayer)
+    const disableEditing = enableGeometryEditing(targetLayer)
     if (!disableEditing) return
     const disableMove = enableShapeTranslate(map, targetLayer, () => {
-      disableEditing?.()
-      disableEditing = enableGeometryEditing(targetLayer!)
+      syncEditingMarkers(targetLayer!)
       const geometry = geoJsonFromLeafletLayer(targetLayer!)
       if (geometry) onGeometryEditedRef.current?.(selectedLocId, geometry)
     })
