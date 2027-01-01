@@ -92,7 +92,13 @@ export default function App() {
   )
   const filtered = useMemo(() => filterHits(hits, query), [hits, query])
 
-  const applyLoaded = useCallback(async (nextFs: WorkspaceFs, next: LoadedMap, locId?: string | null) => {
+  const applyLoaded = useCallback(
+    async (
+      nextFs: WorkspaceFs,
+      next: LoadedMap,
+      locId?: string | null,
+      options?: { preserveDrawTool?: boolean },
+    ) => {
     setFs(nextFs)
     if (nextFs.kind === 'gpkg' && nextFs.gpkgHandle && nextFs.rootHandle) {
       const gpkgOk = await queryWriteAccess(nextFs.gpkgHandle)
@@ -114,7 +120,7 @@ export default function App() {
       if (prev && next.layers.some((l) => l.config.id === prev)) return prev
       return next.layers[0]?.config.id ?? null
     })
-    setDrawTool(null)
+    if (!options?.preserveDrawTool) setDrawTool(null)
     setStatus(`${nextFs.gpkgName} · ${next.layers.length} Ebenen · ${next.records.size} Objekte`)
     setError(next.warnings[0] ?? null)
     if (locId) {
@@ -122,7 +128,9 @@ export default function App() {
       setFocusLocId(locId)
       setPanelOpen(true)
     }
-  }, [])
+  },
+  [],
+  )
 
   const openWorkspace = useCallback(
     async (nextFs: WorkspaceFs, locId?: string | null) => {
@@ -351,11 +359,14 @@ export default function App() {
   )
   const canEditData = canPersistBasemap
 
-  const reloadWorkspace = useCallback(async () => {
-    if (!fs) return
-    const next = await loadMapWorkspace(fs)
-    await applyLoaded(fs, next)
-  }, [fs, applyLoaded])
+  const reloadWorkspace = useCallback(
+    async (options?: { preserveDrawTool?: boolean }) => {
+      if (!fs) return
+      const next = await loadMapWorkspace(fs)
+      await applyLoaded(fs, next, undefined, options)
+    },
+    [fs, applyLoaded],
+  )
 
   const handleAddLayer = () => {
     if (!canEditData || !fs || !loaded || !configPath) {
@@ -475,7 +486,7 @@ export default function App() {
           locIds,
         )
         if (embedBoot) notifyHostMutated(embedBoot.parentOrigin, locId)
-        await reloadWorkspace()
+        await reloadWorkspace({ preserveDrawTool: true })
         setSelectedLocId(locId)
         setFocusLocId(locId)
         setPanelOpen(true)

@@ -141,9 +141,9 @@ export function LayerManagePanel({
                     ))}
                   </div>
                   <p className="px-1 text-[10px] leading-snug text-zinc-500">
-                    Zeichnung speichert Geometrie in der GeoPackage (
-                    {`data.gpkg`}). Stammdaten im Seitenpanel bearbeiten; Objekt anklicken und
-                    Ecken ziehen zum Geometrie-Edit.
+                    {drawTool
+                      ? 'Weiteres Objekt: Karte antippen und Polygon/Linie/Punkt wie zuvor schließen. Fläche bleibt aktiv, bis Sie den Button erneut abwählen.'
+                      : 'Ebene wählen, Werkzeug antippen, auf der Karte zeichnen. Stammdaten rechts; Objekt anklicken zum Verschieben der Ecken.'}
                   </p>
                 </div>
               )}
